@@ -1,0 +1,6 @@
+venv/
+.env
+__pycache__/
+.specstory/
+kalshi_weather.egg-info/
+.cursorindexingignore
