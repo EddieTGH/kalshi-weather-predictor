@@ -34,7 +34,7 @@ class WeatherPredictionPipeline:
         self,
         data_path: str,
         target_column: str = "TMAX",
-        output_dir: str = "outputs"
+        output_dir: str = "results"
     ):
         """
         Initialize the training pipeline.
@@ -47,9 +47,8 @@ class WeatherPredictionPipeline:
         self.data_path = data_path
         self.target_column = target_column
         self.output_dir = output_dir
-
-        # Create output directory
-        os.makedirs(self.output_dir, exist_ok=True)
+        self.run_dir = None  # Will be set when run() is called
+        self.run_timestamp = None
 
         # Initialize components
         self.feature_engineer = FeatureEngineer(target_column=target_column)
@@ -119,7 +118,7 @@ class WeatherPredictionPipeline:
             test_df: Test data
 
         Returns:
-            Tuple of (X_train, y_train, X_val, y_val, X_test, y_test)
+            Tuple of (X_train, y_train, X_val, y_val, X_test, y_test, train_features)
         """
         print("\n" + "=" * 50)
         print("Feature Engineering")
@@ -142,7 +141,7 @@ class WeatherPredictionPipeline:
         print(f"  Val:   X={X_val.shape}, y={y_val.shape}")
         print(f"  Test:  X={X_test.shape}, y={y_test.shape}")
 
-        return X_train, y_train, X_val, y_val, X_test, y_test
+        return X_train, y_train, X_val, y_val, X_test, y_test, train_features
 
     def train_model(
         self,
@@ -225,7 +224,7 @@ class WeatherPredictionPipeline:
 
     def save_results(self, metrics: dict) -> None:
         """
-        Save model, feature importance, and metrics.
+        Save model, feature importance, and metrics to the run directory.
 
         Args:
             metrics: Dictionary of evaluation metrics
@@ -234,28 +233,26 @@ class WeatherPredictionPipeline:
         print("Saving Results")
         print("=" * 50)
 
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
         # Save model
         model_path = os.path.join(
-            self.output_dir,
-            f"{self.model.model_name}_{timestamp}.pkl"
+            self.run_dir,
+            f"{self.model.model_name}.pkl"
         )
         self.model.save_model(model_path)
 
         # Save feature importance
         importance_df = self.model.get_feature_importance(top_n=30)
         importance_path = os.path.join(
-            self.output_dir,
-            f"feature_importance_{timestamp}.csv"
+            self.run_dir,
+            "feature_importance.csv"
         )
         importance_df.to_csv(importance_path, index=False)
         print(f"Feature importance saved to: {importance_path}")
 
         # Save metrics
         metrics_path = os.path.join(
-            self.output_dir,
-            f"metrics_{timestamp}.csv"
+            self.run_dir,
+            "metrics.csv"
         )
         metrics_df = pd.DataFrame([
             {'dataset': 'validation', **metrics['validation']},
@@ -282,11 +279,17 @@ class WeatherPredictionPipeline:
             train_end_year: Last year of training data
             val_end_year: Last year of validation data
         """
+        # Create timestamped run directory
+        self.run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.run_dir = os.path.join(self.output_dir, self.run_timestamp)
+        os.makedirs(self.run_dir, exist_ok=True)
+
         print("\n" + "=" * 70)
         print("WEATHER PREDICTION TRAINING PIPELINE")
         print("=" * 70)
         print(f"Target: {self.target_column}")
         print(f"Model: {model_type}")
+        print(f"Results directory: {self.run_dir}")
         print("=" * 70)
 
         # Load data
@@ -297,10 +300,15 @@ class WeatherPredictionPipeline:
             df, train_end_year, val_end_year
         )
 
-        # Engineer features
-        X_train, y_train, X_val, y_val, X_test, y_test = self.prepare_features(
+        # Engineer features and save feature-engineered data
+        X_train, y_train, X_val, y_val, X_test, y_test, train_features = self.prepare_features(
             train_df, val_df, test_df
         )
+
+        # Save feature-engineered dataframe for verification
+        features_path = os.path.join(self.run_dir, "engineered_features.csv")
+        train_features.to_csv(features_path, index=False)
+        print(f"\nFeature-engineered data saved to: {features_path}")
 
         # Train model
         self.train_model(X_train, y_train, X_val, y_val, model_type)
@@ -313,6 +321,7 @@ class WeatherPredictionPipeline:
 
         print("\n" + "=" * 70)
         print("PIPELINE COMPLETE!")
+        print(f"All results saved to: {self.run_dir}")
         print("=" * 70)
 
 
@@ -355,8 +364,8 @@ def main():
     parser.add_argument(
         "--output-dir",
         type=str,
-        default="outputs",
-        help="Directory to save outputs (default: outputs)"
+        default="results",
+        help="Directory to save outputs (default: results)"
     )
 
     args = parser.parse_args()
