@@ -374,6 +374,7 @@ class FeatureEngineer:
         df_transformed = df_transformed.dropna(subset=[self.target_column])
 
         # Store feature columns (exclude date and target)
+        # Note: year is kept as a feature if it exists (for model compatibility)
         self.feature_columns = [
             col for col in df_transformed.columns
             if col not in ['date', self.target_column]
