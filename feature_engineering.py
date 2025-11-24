@@ -4,11 +4,18 @@ Feature Engineering Pipeline
 This module transforms raw weather data into features for ML models.
 Designed to be modular and adaptable - easy to add/remove features.
 
+Null Handling Strategy:
+- TAVG, SNOW: Dropped (>30% null - too sparse)
+- AWND: Mean imputation (3% null - sensor failures)
+- TMIN: Forward fill (2% null - use yesterday's value)
+- PRCP: Fill with 0 (2% null - assume no precipitation)
+- Target (TMAX): Rows dropped if null (2.27% of data)
+
 Features created:
-- Temporal: day_of_year, month, week_of_year
+- Temporal: day_of_year, month, week_of_year, cyclical encodings
 - Historical: statistics for same day in previous years
 - Lagged: yesterday's weather, 2-3 days ago
-- Rolling: moving averages and standard deviations
+- Rolling: moving averages and standard deviations (7/14/30-day windows)
 - Recent trends: last 7 days of weather metrics
 """
 
@@ -36,6 +43,59 @@ class FeatureEngineer:
         self.target_column = target_column
         self.feature_columns = []  # Will be populated during fit
         self.is_fitted = False
+
+        # Store imputation values learned from training data
+        self.imputation_values = {}
+
+    def preprocess_nulls(self, df: pd.DataFrame, fit: bool = False) -> pd.DataFrame:
+        """
+        Handle null values in raw weather data before feature engineering.
+
+        Strategy based on null analysis:
+        - Drop TAVG, SNOW (>30% null - too sparse, unreliable)
+        - Impute AWND with mean (3% null - sensor failures)
+        - Impute TMIN with forward fill (2% null - use yesterday's value)
+        - Impute PRCP with 0 (2% null - assume no precipitation)
+
+        Args:
+            df: DataFrame with raw weather data
+            fit: If True, learn imputation values from this data (training)
+                 If False, use previously learned values (validation/test)
+
+        Returns:
+            DataFrame with nulls handled appropriately
+        """
+        df = df.copy()
+
+        # Drop high-null columns (TAVG, SNOW)
+        columns_to_drop = ['TAVG', 'SNOW']
+        for col in columns_to_drop:
+            if col in df.columns:
+                df = df.drop(columns=[col])
+
+        # Sort by date for forward fill
+        df = df.sort_values('date').reset_index(drop=True)
+
+        # Impute AWND with mean
+        if 'AWND' in df.columns:
+            if fit:
+                # Learn mean from training data
+                self.imputation_values['AWND_mean'] = df['AWND'].mean()
+            # Apply imputation
+            if 'AWND_mean' in self.imputation_values:
+                df['AWND'] = df['AWND'].fillna(self.imputation_values['AWND_mean'])
+
+        # Impute TMIN with forward fill (yesterday's temp)
+        if 'TMIN' in df.columns:
+            df['TMIN'] = df['TMIN'].ffill()
+            # If first rows are null, backfill
+            df['TMIN'] = df['TMIN'].bfill()
+
+        # Impute PRCP with 0 (no precipitation)
+        if 'PRCP' in df.columns:
+            df['PRCP'] = df['PRCP'].fillna(0)
+
+        return df
 
     def create_temporal_features(self, df: pd.DataFrame) -> pd.DataFrame:
         """
@@ -127,7 +187,7 @@ class FeatureEngineer:
         Args:
             df: DataFrame with date and weather columns
             columns: Columns to create lagged features for
-                    (default: ['TMAX', 'TMIN', 'PRCP', 'SNOW'])
+                    (default: ['TMAX', 'TMIN', 'PRCP', 'AWND'])
             lags: List of lag days (default: [1, 2, 3])
 
         Returns:
@@ -137,7 +197,7 @@ class FeatureEngineer:
         df = df.sort_values('date').reset_index(drop=True)
 
         if columns is None:
-            columns = ['TMAX', 'TMIN', 'PRCP', 'SNOW']
+            columns = ['TMAX', 'TMIN', 'PRCP', 'AWND']
 
         if lags is None:
             lags = [1, 2, 3]
@@ -269,7 +329,7 @@ class FeatureEngineer:
         print("  - Lagged features")
         df = self.create_lagged_features(
             df,
-            columns=['TMAX', 'TMIN', 'PRCP', 'SNOW', 'AWND'],
+            columns=['TMAX', 'TMIN', 'PRCP', 'AWND'],
             lags=[1, 2, 3]
         )
 
@@ -303,8 +363,12 @@ class FeatureEngineer:
         Returns:
             Transformed DataFrame with features
         """
+        # Preprocess nulls (fit=True to learn imputation values)
+        print("Preprocessing nulls (fitting)...")
+        df_preprocessed = self.preprocess_nulls(df, fit=True)
+
         # Create features
-        df_transformed = self.create_features(df)
+        df_transformed = self.create_features(df_preprocessed)
 
         # Remove rows with NaN in target column
         df_transformed = df_transformed.dropna(subset=[self.target_column])
@@ -337,8 +401,12 @@ class FeatureEngineer:
         if not self.is_fitted:
             raise ValueError("FeatureEngineer must be fitted before transform(). Use fit_transform() first.")
 
+        # Preprocess nulls (fit=False to use learned imputation values)
+        print("Preprocessing nulls (transforming)...")
+        df_preprocessed = self.preprocess_nulls(df, fit=False)
+
         # Create features
-        df_transformed = self.create_features(df)
+        df_transformed = self.create_features(df_preprocessed)
 
         return df_transformed
 
@@ -346,14 +414,19 @@ class FeatureEngineer:
         """
         Extract feature matrix X and target vector y.
 
+        Only drops rows where the target is null. Features may contain nulls
+        if imputation failed (e.g., first rows with no previous data for forward fill).
+        Any remaining nulls will be handled by the model (XGBoost has native null support).
+
         Args:
             df: Transformed DataFrame
 
         Returns:
             Tuple of (X, y) where X is feature matrix and y is target vector
         """
-        # Remove rows with any NaN values
-        df_clean = df.dropna()
+        # Only remove rows where TARGET is null (not all nulls)
+        # Features can have nulls - model will handle them
+        df_clean = df.dropna(subset=[self.target_column])
 
         X = df_clean[self.feature_columns]
         y = df_clean[self.target_column]

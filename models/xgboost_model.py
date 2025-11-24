@@ -84,23 +84,27 @@ class XGBoostModel(BaseModel):
         # Store feature names
         self.feature_names = X_train.columns.tolist()
 
-        # Initialize model
-        self.model = xgb.XGBRegressor(**self.params)
-
         # Train with optional validation set for early stopping
         if X_val is not None and y_val is not None:
+            # Modern XGBoost API: early_stopping_rounds in constructor
+            self.model = xgb.XGBRegressor(
+                **self.params,
+                early_stopping_rounds=early_stopping_rounds
+            )
+
             eval_set = [(X_train, y_train), (X_val, y_val)]
 
             self.model.fit(
                 X_train, y_train,
                 eval_set=eval_set,
-                early_stopping_rounds=early_stopping_rounds,
                 verbose=verbose
             )
 
             print(f"Best iteration: {self.model.best_iteration}")
             print(f"Best score: {self.model.best_score:.4f}")
         else:
+            # No early stopping - just train
+            self.model = xgb.XGBRegressor(**self.params)
             self.model.fit(X_train, y_train, verbose=verbose)
 
         self.is_trained = True

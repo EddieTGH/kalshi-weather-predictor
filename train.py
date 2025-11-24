@@ -201,6 +201,14 @@ class WeatherPredictionPipeline:
             # 'gamma': [0, 0.1, 0.5],               # Redundant with max_depth
             # 'reg_lambda': [1.0, 2.0, 5.0],        # L2 - default usually fine
             # 'reg_alpha': [0, 0.1, 1.0],           # L1 - minimal effect
+            
+            # Best hyperparameters (Mean RMSE: 6.5568):
+            # learning_rate: 0.05
+            # max_depth: 4
+            # n_estimators: 300
+            # min_child_weight: 3
+            # subsample: 0.7
+            # colsample_bytree: 1.0
         }
 
     def run_cross_validation(
