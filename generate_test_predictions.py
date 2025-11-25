@@ -107,12 +107,19 @@ def generate_predictions_csv(
 
     # Also save yearly statistics
     yearly_stats_path = output_path.replace('.csv', '_yearly_stats.csv')
+
+    # Calculate underestimate and overestimate counts
+    results['underestimate'] = (results['predicted_TMAX'] < results['actual_TMAX']).astype(int)
+    results['overestimate'] = (results['predicted_TMAX'] > results['actual_TMAX']).astype(int)
+
     yearly_stats = results.groupby('year').agg({
         'delta': ['mean', 'std'],
         'abs_delta': 'mean',
-        'actual_TMAX': 'count'
+        'actual_TMAX': 'count',
+        'underestimate': 'sum',
+        'overestimate': 'sum'
     }).round(3)
-    yearly_stats.columns = ['mean_error', 'std_error', 'mae', 'num_predictions']
+    yearly_stats.columns = ['mean_error', 'std_error', 'mae', 'num_predictions', 'underestimate_count', 'overestimate_count']
     yearly_stats.to_csv(yearly_stats_path)
 
     print(f"\n✓ Predictions saved to: {output_path}")
@@ -140,13 +147,15 @@ def generate_predictions_csv(
     print("\n" + "="*60)
     print("YEARLY ERROR BREAKDOWN")
     print("="*60)
-    print("\nYear | Predictions | Mean Error | MAE   | Std Dev")
+    print("\nYear | Predictions | Mean Error | MAE   | Std Dev | Under | Over")
     print("-" * 60)
     for year, stats in yearly_stats.iterrows():
         print(f"{year} | {int(stats['num_predictions']):11d} | "
               f"{stats['mean_error']:+9.2f}°F | "
               f"{stats['mae']:5.2f}°F | "
-              f"{stats['std_error']:7.2f}°F")
+              f"{stats['std_error']:7.2f}°F | "
+              f"{int(stats['underestimate_count']):5d} | "
+              f"{int(stats['overestimate_count']):4d}")
 
     # Show worst predictions
     print("\n" + "="*60)

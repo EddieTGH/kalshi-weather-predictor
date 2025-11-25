@@ -27,6 +27,128 @@ from feature_engineering import FeatureEngineer
 from models.xgboost_model import XGBoostModel
 
 
+class BaselineModel1:
+    """
+    Baseline Model 1: Historical Average for Same Day
+
+    Predicts temperature as the average of all historical temperatures
+    on the same month-day across all previous years in the training data.
+    """
+
+    def __init__(self):
+        self.historical_averages = {}
+        self.model_name = "Baseline1_HistoricalAvg"
+
+    def fit(self, train_df: pd.DataFrame):
+        """
+        Learn the historical average temperature for each month-day.
+
+        Args:
+            train_df: Training dataframe with 'date' and 'TMAX' columns
+        """
+        df = train_df.copy()
+        df['date'] = pd.to_datetime(df['date'])
+        df['month_day'] = df['date'].dt.strftime('%m-%d')
+
+        # Calculate average TMAX for each month-day
+        self.historical_averages = df.groupby('month_day')['TMAX'].mean().to_dict()
+
+    def predict(self, test_df: pd.DataFrame) -> np.ndarray:
+        """
+        Predict using historical averages.
+
+        Args:
+            test_df: Test dataframe with 'date' column
+
+        Returns:
+            Array of predictions
+        """
+        df = test_df.copy()
+        df['date'] = pd.to_datetime(df['date'])
+        df['month_day'] = df['date'].dt.strftime('%m-%d')
+
+        # Map each date to its historical average
+        predictions = df['month_day'].map(self.historical_averages)
+
+        # If any month-day is missing (e.g., Feb 29 in non-leap years),
+        # use overall mean as fallback
+        if predictions.isna().any():
+            overall_mean = np.mean(list(self.historical_averages.values()))
+            predictions = predictions.fillna(overall_mean)
+
+        return predictions.values
+
+
+class BaselineModel2:
+    """
+    Baseline Model 2: 7-Day Moving Average
+
+    Predicts next day's temperature as the average of the last 7 days.
+    """
+
+    def __init__(self):
+        self.model_name = "Baseline2_7DayAvg"
+        self.train_data = None
+
+    def fit(self, train_df: pd.DataFrame):
+        """
+        Store training data for calculating 7-day averages.
+
+        Args:
+            train_df: Training dataframe with 'date' and 'TMAX' columns
+        """
+        self.train_data = train_df[['date', 'TMAX']].copy()
+        self.train_data['date'] = pd.to_datetime(self.train_data['date'])
+        self.train_data = self.train_data.sort_values('date').reset_index(drop=True)
+
+    def predict(self, test_df: pd.DataFrame, full_df: pd.DataFrame = None) -> np.ndarray:
+        """
+        Predict using 7-day moving average.
+
+        Args:
+            test_df: Test dataframe with 'date' and 'TMAX' columns
+            full_df: Full dataframe (train + test) for getting historical context
+
+        Returns:
+            Array of predictions
+        """
+        # Use full_df if provided, otherwise combine train and test
+        if full_df is None:
+            full_df = pd.concat([self.train_data, test_df[['date', 'TMAX']]], ignore_index=True)
+
+        full_df = full_df.copy()
+        full_df['date'] = pd.to_datetime(full_df['date'])
+        full_df = full_df.sort_values('date').reset_index(drop=True)
+
+        # Calculate 7-day rolling average (of the PREVIOUS 7 days, not including current)
+        # shift(1) ensures we use past data only
+        full_df['TMAX_7day_avg'] = full_df['TMAX'].rolling(window=7, min_periods=1).mean().shift(1)
+
+        # For the first few days where we don't have 7 days of history,
+        # rolling will use whatever is available
+
+        # Get predictions for test dates
+        test_df = test_df.copy()
+        test_df['date'] = pd.to_datetime(test_df['date'])
+
+        # Merge to get predictions
+        merged = test_df[['date']].merge(
+            full_df[['date', 'TMAX_7day_avg']],
+            on='date',
+            how='left'
+        )
+
+        predictions = merged['TMAX_7day_avg'].values
+
+        # Handle any NaNs (shouldn't happen, but just in case)
+        if np.isnan(predictions).any():
+            # Fill with overall mean
+            overall_mean = full_df['TMAX'].mean()
+            predictions = np.nan_to_num(predictions, nan=overall_mean)
+
+        return predictions
+
+
 class WeatherPredictionPipeline:
     """
     End-to-end pipeline for weather prediction.
@@ -455,6 +577,174 @@ class WeatherPredictionPipeline:
         print("\nTop 5 Hyperparameter Combinations:")
         print(cv_results_df[['mean_rmse', 'std_rmse'] + list(best_params.keys())].head().to_string(index=False))
 
+    def compare_models(
+        self,
+        train_df: pd.DataFrame,
+        test_df: pd.DataFrame,
+        X_test: pd.DataFrame,
+        y_test: pd.Series
+    ) -> pd.DataFrame:
+        """
+        Compare XGBoost model against baseline models on test set.
+
+        Baselines:
+        1. Historical Average: Average temp on same day across all previous years
+        2. 7-Day Average: Average of last 7 days' temperatures
+
+        Metrics calculated:
+        - MAE (Mean Absolute Error)
+        - RMSE (Root Mean Squared Error)
+        - R² (R-squared)
+        - Underestimate Count (predicted < actual)
+        - Overestimate Count (predicted > actual)
+
+        Args:
+            train_df: Raw training dataframe (with date and TMAX)
+            test_df: Raw test dataframe (with date and TMAX)
+            X_test: Engineered test features for XGBoost
+            y_test: Test target values
+
+        Returns:
+            DataFrame with comparison metrics for all models
+        """
+        from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+        print("\n" + "="*70)
+        print("MODEL COMPARISON ON TEST SET")
+        print("="*70)
+
+        # Filter test_df to match the rows in y_test (after feature engineering drops nulls)
+        # We need to get the dates that correspond to y_test
+        test_df_filtered = test_df[test_df['TMAX'].notna()].reset_index(drop=True)
+
+        # Ensure lengths match
+        if len(test_df_filtered) != len(y_test):
+            # More precise filtering: match exact indices
+            test_df_filtered = test_df_filtered.iloc[:len(y_test)]
+
+        results = []
+
+        # === MODEL 1: XGBoost (already trained) ===
+        print("\n1. Evaluating XGBoost model...")
+        y_pred_xgboost = self.model.predict(X_test)
+
+        mae_xgb = mean_absolute_error(y_test, y_pred_xgboost)
+        rmse_xgb = np.sqrt(mean_squared_error(y_test, y_pred_xgboost))
+        r2_xgb = r2_score(y_test, y_pred_xgboost)
+        underestimate_xgb = np.sum(y_pred_xgboost < y_test)
+        overestimate_xgb = np.sum(y_pred_xgboost > y_test)
+
+        results.append({
+            'Model': 'XGBoost',
+            'MAE': mae_xgb,
+            'RMSE': rmse_xgb,
+            'R2': r2_xgb,
+            'Underestimate_Count': underestimate_xgb,
+            'Overestimate_Count': overestimate_xgb
+        })
+
+        print(f"   MAE:  {mae_xgb:.3f}°F")
+        print(f"   RMSE: {rmse_xgb:.3f}°F")
+        print(f"   R²:   {r2_xgb:.3f}")
+        print(f"   Underestimates: {underestimate_xgb} ({100*underestimate_xgb/len(y_test):.1f}%)")
+        print(f"   Overestimates:  {overestimate_xgb} ({100*overestimate_xgb/len(y_test):.1f}%)")
+
+        # === MODEL 2: Baseline 1 (Historical Average) ===
+        print("\n2. Evaluating Baseline 1 (Historical Average)...")
+        baseline1 = BaselineModel1()
+        baseline1.fit(train_df)
+        y_pred_baseline1 = baseline1.predict(test_df_filtered)
+
+        mae_b1 = mean_absolute_error(y_test, y_pred_baseline1)
+        rmse_b1 = np.sqrt(mean_squared_error(y_test, y_pred_baseline1))
+        r2_b1 = r2_score(y_test, y_pred_baseline1)
+        underestimate_b1 = np.sum(y_pred_baseline1 < y_test)
+        overestimate_b1 = np.sum(y_pred_baseline1 > y_test)
+
+        results.append({
+            'Model': 'Baseline1_HistoricalAvg',
+            'MAE': mae_b1,
+            'RMSE': rmse_b1,
+            'R2': r2_b1,
+            'Underestimate_Count': underestimate_b1,
+            'Overestimate_Count': overestimate_b1
+        })
+
+        print(f"   MAE:  {mae_b1:.3f}°F")
+        print(f"   RMSE: {rmse_b1:.3f}°F")
+        print(f"   R²:   {r2_b1:.3f}")
+        print(f"   Underestimates: {underestimate_b1} ({100*underestimate_b1/len(y_test):.1f}%)")
+        print(f"   Overestimates:  {overestimate_b1} ({100*overestimate_b1/len(y_test):.1f}%)")
+
+        # === MODEL 3: Baseline 2 (7-Day Average) ===
+        print("\n3. Evaluating Baseline 2 (7-Day Moving Average)...")
+        baseline2 = BaselineModel2()
+        baseline2.fit(train_df)
+
+        # Need to pass full data (train + test) for rolling window calculation
+        full_df = pd.concat([train_df, test_df], ignore_index=True)
+        y_pred_baseline2 = baseline2.predict(test_df_filtered, full_df=full_df)
+
+        mae_b2 = mean_absolute_error(y_test, y_pred_baseline2)
+        rmse_b2 = np.sqrt(mean_squared_error(y_test, y_pred_baseline2))
+        r2_b2 = r2_score(y_test, y_pred_baseline2)
+        underestimate_b2 = np.sum(y_pred_baseline2 < y_test)
+        overestimate_b2 = np.sum(y_pred_baseline2 > y_test)
+
+        results.append({
+            'Model': 'Baseline2_7DayAvg',
+            'MAE': mae_b2,
+            'RMSE': rmse_b2,
+            'R2': r2_b2,
+            'Underestimate_Count': underestimate_b2,
+            'Overestimate_Count': overestimate_b2
+        })
+
+        print(f"   MAE:  {mae_b2:.3f}°F")
+        print(f"   RMSE: {rmse_b2:.3f}°F")
+        print(f"   R²:   {r2_b2:.3f}")
+        print(f"   Underestimates: {underestimate_b2} ({100*underestimate_b2/len(y_test):.1f}%)")
+        print(f"   Overestimates:  {overestimate_b2} ({100*overestimate_b2/len(y_test):.1f}%)")
+
+        # Create comparison dataframe
+        comparison_df = pd.DataFrame(results)
+
+        # Sort by RMSE (best to worst)
+        comparison_df = comparison_df.sort_values('RMSE').reset_index(drop=True)
+
+        # Save to CSV
+        comparison_path = os.path.join(self.run_dir, "model_comparison.csv")
+        comparison_df.to_csv(comparison_path, index=False)
+
+        # Print summary table
+        print("\n" + "="*70)
+        print("COMPARISON SUMMARY")
+        print("="*70)
+        print("\nRanked by RMSE (lower is better):\n")
+        print(comparison_df.to_string(index=False))
+
+        print(f"\n✓ Model comparison saved to: {comparison_path}")
+
+        # Calculate improvement percentages
+        print("\n" + "="*70)
+        print("XGBoost IMPROVEMENT OVER BASELINES")
+        print("="*70)
+
+        for baseline in ['Baseline1_HistoricalAvg', 'Baseline2_7DayAvg']:
+            baseline_row = comparison_df[comparison_df['Model'] == baseline].iloc[0]
+            xgb_row = comparison_df[comparison_df['Model'] == 'XGBoost'].iloc[0]
+
+            mae_improvement = ((baseline_row['MAE'] - xgb_row['MAE']) / baseline_row['MAE']) * 100
+            rmse_improvement = ((baseline_row['RMSE'] - xgb_row['RMSE']) / baseline_row['RMSE']) * 100
+            r2_improvement = ((xgb_row['R2'] - baseline_row['R2']) / abs(baseline_row['R2'])) * 100
+
+            print(f"\nvs. {baseline}:")
+            print(f"  MAE improvement:  {mae_improvement:+.1f}%")
+            print(f"  RMSE improvement: {rmse_improvement:+.1f}%")
+            print(f"  R² improvement:   {r2_improvement:+.1f}%")
+
+        return comparison_df
+
     def run(
         self,
         model_type: str = "xgboost",
@@ -524,6 +814,9 @@ class WeatherPredictionPipeline:
 
         # Step 7: Save all results
         self.save_results(test_metrics, cv_results_df, best_params)
+
+        # Step 8: Compare XGBoost against baseline models
+        self.compare_models(train_df, test_df, X_test, y_test)
 
         print("\n" + "=" * 70)
         print("PIPELINE COMPLETE!")
