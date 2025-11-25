@@ -22,6 +22,7 @@ from typing import Optional
 from feature_engineering import FeatureEngineer
 from models.xgboost_model import XGBoostModel
 from collect_data import DataCollector
+from weather_forecasts import WeatherForecastAggregator
 
 
 class WeatherPredictor:
@@ -391,7 +392,33 @@ def main():
     if args.date:
         # Single date prediction
         prediction = predictor.predict_for_date(args.date, historical_data)
-        print(f"\nPredicted TMAX for {args.date}: {prediction:.2f}°F")
+        print(f"\n🤖 MODEL PREDICTION")
+        print(f"{'─'*50}")
+        print(f"Predicted TMAX for {args.date}: {prediction:.2f}°F")
+
+        # Fetch expert weather forecasts
+        print(f"\n{'='*70}")
+        print("FETCHING EXPERT WEATHER FORECASTS")
+        print(f"{'='*70}")
+
+        forecast_aggregator = WeatherForecastAggregator()
+        expert_forecasts = forecast_aggregator.get_all_forecasts(args.date)
+        forecast_aggregator.print_forecast_summary(args.date, expert_forecasts)
+
+        # Compare model prediction with expert forecasts
+        print(f"\n{'='*70}")
+        print("COMPARISON: MODEL vs EXPERT FORECASTS")
+        print(f"{'='*70}")
+        print(f"🤖 Your Model: {prediction:.2f}°F")
+
+        for source_name, forecast in expert_forecasts.items():
+            max_temp = forecast.get('max_temperature')
+            if max_temp is not None:
+                difference = prediction - max_temp
+                print(f"📍 {source_name}: {max_temp:.2f}°F (diff: {difference:+.2f}°F)")
+            else:
+                print(f"📍 {source_name}: N/A")
+        print(f"{'='*70}")
 
     elif args.n_days:
         # Multi-day prediction
