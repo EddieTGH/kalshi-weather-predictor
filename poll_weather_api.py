@@ -8,12 +8,12 @@ BASE_URL = "https://api.weather.gov/stations/{}/observations/{}"
 OUTPUT_FILE = "observation_times.txt"
 
 # Starting observation time (UTC)
-STARTING_TIME = datetime(2025, 11, 26, 5, 15, 0)
+STARTING_TIME = datetime(2025, 11, 26, 14, 40, 0)
 
-def utc_to_est(utc_dt):
-    """Convert UTC datetime to EST (UTC-5)"""
-    est_dt = utc_dt - timedelta(hours=5)
-    return est_dt
+def utc_to_mst(utc_dt):
+    """Convert UTC datetime to MST (UTC-7)"""
+    mst_dt = utc_dt - timedelta(hours=7)
+    return mst_dt
 
 def format_time_hhmmss(dt):
     """Format datetime as HH:MM:SS"""
@@ -63,14 +63,14 @@ def try_observation(observation_time_utc):
 def check_observation(observation_time_utc):
     """
     Poll a specific observation endpoint until it becomes available.
-    If waiting more than 20 minutes, try 5-second intervals for the next minute.
+    If waiting more than 15 minutes, try 5-minute intervals for the next minute.
     Returns the timestamp when it was found, temperature, and actual observation time found.
     """
-    # Convert to EST for display
-    observation_time_est = utc_to_est(observation_time_utc)
+    # Convert to MST for display
+    observation_time_mst = utc_to_mst(observation_time_utc)
 
     print(f"\n{'='*80}")
-    print(f"Now polling for: {format_time_hhmm(observation_time_est)} EST observation")
+    print(f"Now polling for: {format_time_hhmm(observation_time_mst)} MST observation")
     print(f"{'='*80}")
 
     start_polling_time = datetime.now()
@@ -83,9 +83,10 @@ def check_observation(observation_time_utc):
         result = try_observation(observation_time_utc)
         if result:
             found_time, temp_fahrenheit, found_obs_time = result
-            found_obs_time_est = utc_to_est(found_obs_time)
+            found_obs_time_mst = utc_to_mst(found_obs_time)
+            found_time_mst = utc_to_mst(found_time)
             print(f"\n{'='*80}")
-            print(f"✓ FOUND {format_time_hhmm(found_obs_time_est)} Observation AT {format_time_hhmmss(found_time)}")
+            print(f"✓ FOUND {format_time_hhmm(found_obs_time_mst)} Observation AT {format_time_hhmmss(found_time_mst)}")
             if temp_fahrenheit is not None:
                 print(f"✓ Temperature: {temp_fahrenheit:.1f}°F")
             print(f"{'='*80}\n")
@@ -93,26 +94,26 @@ def check_observation(observation_time_utc):
 
         print(f"[{format_time_hhmmss(current_time)}] Still 404 (Not Found) - Elapsed: {elapsed_minutes:.1f} min")
 
-        # If we've been waiting more than 20 minutes, try 5-second intervals
-        if elapsed_minutes >= 20:
+        # If we've been waiting more than 15 minutes, try 5-minute intervals
+        if elapsed_minutes >= 15:
             print(f"\n{'*'*80}")
-            print(f"⚠ 20+ minutes elapsed. Trying 5-second intervals for next minute...")
+            print(f"⚠ 15+ minutes elapsed. Trying 5-minute intervals for next hour...")
             print(f"{'*'*80}")
 
-            # Try observations at 5-second intervals for the next minute
-            for seconds_offset in range(5, 122, 5):
-                check_time = observation_time_utc + timedelta(seconds=seconds_offset)
-                check_time_est = utc_to_est(check_time)
+            # Try observations at 5-minute intervals for the two hours
+            for minutes_offset in range(5, 61, 5):
+                check_time = observation_time_utc + timedelta(minutes=minutes_offset)
+                check_time_mst = utc_to_mst(check_time)
 
-                print(f"Trying {check_time_est.strftime('%H:%M:%S')}...", end=" ")
+                print(f"Trying {check_time_mst.strftime('%H:%M:%S')}...", end=" ")
                 result = try_observation(check_time)
 
                 if result:
                     found_time, temp_fahrenheit, found_obs_time = result
-                    found_obs_time_est = utc_to_est(found_obs_time)
+                    found_obs_time_mst = utc_to_mst(found_obs_time)
                     print(f"✓ FOUND!")
                     print(f"\n{'='*80}")
-                    print(f"✓ FOUND {found_obs_time_est.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time)}")
+                    print(f"✓ FOUND {found_obs_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time)}")
                     if temp_fahrenheit is not None:
                         print(f"✓ Temperature: {temp_fahrenheit:.1f}°F")
                     print(f"{'='*80}\n")
@@ -120,7 +121,7 @@ def check_observation(observation_time_utc):
                 else:
                     print("404")
 
-            print("\nNo observations found in 5-second intervals. Skipping to next 5-minute interval.")
+            print("\nNo observations found in 5-minute intervals. Skipping to next 5-minute interval.")
             return None, None, None
 
         # Wait 5 seconds before next check
@@ -146,22 +147,52 @@ def main():
                 current_observation_time += timedelta(minutes=5)
                 continue
 
-            # Convert observation time to EST (use the actual found observation time)
-            observation_time_est = utc_to_est(found_obs_time)
+            # Convert observation time to MST (use the actual found observation time)
+            observation_time_mst = utc_to_mst(found_obs_time)
+            found_time_mst = utc_to_mst(found_time)
 
             # Calculate delay in minutes
-            delay_minutes = (found_time - observation_time_est).total_seconds() / 60
+            delay_minutes = (found_time_mst - observation_time_mst).total_seconds() / 60
 
             # Log to file with temperature and delay
             if temp_fahrenheit is not None:
-                log_entry = f"✓ FOUND {observation_time_est.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time)} | Temp: {temp_fahrenheit:.1f}°F | Delay: {delay_minutes:.0f} min"
+                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Temp: {temp_fahrenheit:.1f}°F | Delay: {delay_minutes:.0f} min"
             else:
-                log_entry = f"✓ FOUND {observation_time_est.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time)} | Temp: N/A | Delay: {delay_minutes:.0f} min"
+                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Temp: N/A | Delay: {delay_minutes:.0f} min"
 
-            f.write(log_entry + "\n\n")  # Add line break after each entry
+            f.write(log_entry + "\n")  # Add line break after each entry
             f.flush()  # Ensure it's written immediately
 
             print(f"Logged to file: {log_entry}")
+
+            # Check if we just finished :50, if so, check :53 before moving to :55
+            current_minute = current_observation_time.minute
+            if current_minute == 50:
+                print("\n" + "~"*80)
+                print("Checking :53 observation (special hourly observation)")
+                print("~"*80)
+
+                # Create :53 observation time
+                observation_53 = current_observation_time.replace(minute=53)
+
+                # Check for :53 observation
+                found_time_53, temp_fahrenheit_53, found_obs_time_53 = check_observation(observation_53)
+
+                if found_time_53 is not None:
+                    # Log the :53 observation
+                    observation_time_mst_53 = utc_to_mst(found_obs_time_53)
+                    delay_minutes_53 = (found_time_53 - observation_time_mst_53).total_seconds() / 60
+
+                    if temp_fahrenheit_53 is not None:
+                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_53)} | Temp: {temp_fahrenheit_53:.1f}°F | Delay: {delay_minutes_53:.0f} min"
+                    else:
+                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_53)} | Temp: N/A | Delay: {delay_minutes_53:.0f} min"
+
+                    f.write(log_entry_53 + "\n")
+                    f.flush()
+                    print(f"Logged to file: {log_entry_53}")
+                else:
+                    print(f"⚠ Skipping :53 - no observation found.")
 
             # Increment by 5 minutes for next observation
             current_observation_time += timedelta(minutes=5)
