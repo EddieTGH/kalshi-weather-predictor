@@ -268,7 +268,7 @@ def train_nws_model():
 
     print(f"\n🏆 Top 3 Most Important Features:")
     for i, row in importance_df.head(3).iterrows():
-        print(f"   {i+1}. {row['Feature']}: {row['Importance']:.1f}")
+        print(f"   {i+1}. {row['feature']}: {row['importance']:.1f}")
 
     print("\n" + "=" * 80)
     print("NEXT STEPS")
