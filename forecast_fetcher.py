@@ -110,7 +110,7 @@ class ForecastManager:
         elapsed = datetime.now() - self.last_fetch_time
         return elapsed > timedelta(hours=self.refresh_interval_hours)
 
-    def print_forecast_summary(self):
+    def print_forecast_summary(self, num_hours = 24):
         """Print a summary of current forecast data."""
         if not self.forecast_data:
             print("No forecast data available")
@@ -121,7 +121,7 @@ class ForecastManager:
         print("─" * 80)
 
         sorted_times = sorted(self.forecast_data.keys())
-        for dt in sorted_times[:24]:  # Show next 24 hours
+        for dt in sorted_times[:num_hours]:  # Show next 24 hours
             temp = self.forecast_data[dt]
             print(f"  {dt.strftime('%Y-%m-%d %I:%M %p MST')}: {temp:.1f}°F")
 
@@ -130,4 +130,4 @@ class ForecastManager:
 if __name__ == "__main__":
     h = ForecastManager()
     h.fetch_forecast()
-    h.print_forecast_summary()
+    h.print_forecast_summary(num_hours=48)
