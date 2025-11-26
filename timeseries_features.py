@@ -347,7 +347,7 @@ class TimeSeriesFeatureEngineer:
         # Merge weather stats with temperature features
         daily_features = daily_features.merge(weather_stats, on='date', how='left')
 
-        # Add temporal features
+        # Add temporal features (this converts date to datetime64[ns])
         daily_features = self.create_temporal_features(daily_features)
 
         # Add forecast features if available
@@ -357,11 +357,10 @@ class TimeSeriesFeatureEngineer:
                 # Ensure date column is in proper format
                 if 'date' in forecast_df.columns:
                     forecast_df_copy = forecast_df.copy()
-                    # Convert both to same date type (Python date objects)
-                    forecast_df_copy['date'] = pd.to_datetime(forecast_df_copy['date']).dt.date
-                    # Ensure daily_features date is also Python date object
-                    if not isinstance(daily_features['date'].iloc[0], type(forecast_df_copy['date'].iloc[0])):
-                        daily_features['date'] = pd.to_datetime(daily_features['date']).dt.date
+                    # Convert to datetime64[ns] to match daily_features after create_temporal_features
+                    forecast_df_copy['date'] = pd.to_datetime(forecast_df_copy['date'])
+                    # Ensure daily_features date is also datetime64[ns]
+                    daily_features['date'] = pd.to_datetime(daily_features['date'])
                     daily_features = daily_features.merge(
                         forecast_df_copy,
                         on='date',
