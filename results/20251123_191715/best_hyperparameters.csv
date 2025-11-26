@@ -1,0 +1,2 @@
+learning_rate,max_depth,n_estimators,min_child_weight,subsample,colsample_bytree
+0.05,4,300,3,0.7,1.0
