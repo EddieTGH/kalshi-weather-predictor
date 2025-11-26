@@ -357,7 +357,11 @@ class TimeSeriesFeatureEngineer:
                 # Ensure date column is in proper format
                 if 'date' in forecast_df.columns:
                     forecast_df_copy = forecast_df.copy()
+                    # Convert both to same date type (Python date objects)
                     forecast_df_copy['date'] = pd.to_datetime(forecast_df_copy['date']).dt.date
+                    # Ensure daily_features date is also Python date object
+                    if not isinstance(daily_features['date'].iloc[0], type(forecast_df_copy['date'].iloc[0])):
+                        daily_features['date'] = pd.to_datetime(daily_features['date']).dt.date
                     daily_features = daily_features.merge(
                         forecast_df_copy,
                         on='date',
