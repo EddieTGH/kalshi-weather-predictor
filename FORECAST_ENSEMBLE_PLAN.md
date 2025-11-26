@@ -1,6 +1,16 @@
 # Forecast Ensemble Model Plan
 
-## Overview
+> **⚠️ NOTE**: This plan has been superseded by **NWS_MODEL_IMPLEMENTATION.md**
+>
+> After clarifying requirements, we're using NWS time series data directly from KDEN sensors (what resolves Kalshi contracts) rather than forecast aggregation.
+>
+> **See**: `NWS_MODEL_IMPLEMENTATION.md` for the final implementation.
+
+---
+
+## Original Plan (For Reference)
+
+### Overview
 
 Based on the Reddit post's advice to "focus on high accuracy near-term forecasting," this model will aggregate multiple professional weather forecasts and use recent observations to make calibrated predictions for Denver (KDEN).
 
