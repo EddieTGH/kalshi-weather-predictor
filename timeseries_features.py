@@ -137,6 +137,80 @@ class TimeSeriesFeatureEngineer:
         return daily_stats
 
     @staticmethod
+    def calculate_weather_variable_stats(
+        df: pd.DataFrame,
+        date_col: str = 'date',
+        cutoff_hour: int = 12
+    ) -> pd.DataFrame:
+        """
+        Calculate statistics for additional weather variables.
+
+        IEM data includes:
+        - dwpf: Dewpoint (°F) - humidity indicator
+        - sknt: Wind speed (knots) - affects cooling
+        - drct: Wind direction (degrees)
+        - relh: Relative humidity (%)
+        - alti: Altimeter (inches)
+        - p01i: 1-hour precipitation (inches)
+
+        Args:
+            df: DataFrame with weather variable columns
+            date_col: Name of date column
+            cutoff_hour: Only use observations before this hour
+
+        Returns:
+            DataFrame with weather variable statistics
+        """
+        # Add date if not present
+        if date_col not in df.columns and 'valid' in df.columns:
+            df['date'] = df['valid'].dt.date
+
+        # Add hour if not present
+        if 'hour' not in df.columns:
+            df = TimeSeriesFeatureEngineer.extract_time_of_day_features(df)
+
+        # Filter to morning observations
+        morning_df = df[df['hour'] < cutoff_hour].copy()
+
+        # Calculate stats for each weather variable
+        agg_dict = {}
+
+        # Dewpoint (humidity indicator)
+        if 'dwpf' in morning_df.columns:
+            agg_dict['dwpf'] = ['mean', 'min', 'max']
+
+        # Wind speed
+        if 'sknt' in morning_df.columns:
+            agg_dict['sknt'] = ['mean', 'max']
+
+        # Relative humidity
+        if 'relh' in morning_df.columns:
+            agg_dict['relh'] = ['mean']
+
+        # Precipitation
+        if 'p01i' in morning_df.columns:
+            agg_dict['p01i'] = ['sum']  # Total precip in morning
+
+        if not agg_dict:
+            # No weather variables available
+            return morning_df.groupby(date_col).size().reset_index(name='_count').drop('_count', axis=1)
+
+        weather_stats = morning_df.groupby(date_col).agg(agg_dict).reset_index()
+
+        # Flatten column names
+        new_cols = [date_col]
+        for col in weather_stats.columns[1:]:
+            if isinstance(col, tuple):
+                var, stat = col
+                new_cols.append(f'{var}_{stat}')
+            else:
+                new_cols.append(col)
+
+        weather_stats.columns = new_cols
+
+        return weather_stats
+
+    @staticmethod
     def create_forecast_features(
         df: pd.DataFrame,
         forecast_high: Optional[pd.Series] = None
@@ -258,22 +332,48 @@ class TimeSeriesFeatureEngineer:
         # Extract time features
         ts_df = self.extract_time_of_day_features(timeseries_df.copy())
 
-        # Calculate intraday stats
+        # Calculate intraday temperature stats
         daily_features = self.calculate_intraday_stats(
             ts_df,
             cutoff_hour=cutoff_hour
         )
+
+        # Calculate weather variable stats (wind, dewpoint, etc.)
+        weather_stats = self.calculate_weather_variable_stats(
+            ts_df,
+            cutoff_hour=cutoff_hour
+        )
+
+        # Merge weather stats with temperature features
+        daily_features = daily_features.merge(weather_stats, on='date', how='left')
 
         # Add temporal features
         daily_features = self.create_temporal_features(daily_features)
 
         # Add forecast features if available
         if forecast_df is not None:
-            forecast_series = forecast_df.set_index('date')['forecast_high']
-            daily_features = self.create_forecast_features(
-                daily_features,
-                forecast_high=forecast_series
-            )
+            # Handle both Series and DataFrame
+            if isinstance(forecast_df, pd.DataFrame):
+                # Ensure date column is in proper format
+                if 'date' in forecast_df.columns:
+                    forecast_df_copy = forecast_df.copy()
+                    forecast_df_copy['date'] = pd.to_datetime(forecast_df_copy['date']).dt.date
+                    daily_features = daily_features.merge(
+                        forecast_df_copy,
+                        on='date',
+                        how='left'
+                    )
+                else:
+                    forecast_series = forecast_df.set_index('date')['forecast_high']
+                    daily_features = self.create_forecast_features(
+                        daily_features,
+                        forecast_high=forecast_series
+                    )
+            else:
+                daily_features = self.create_forecast_features(
+                    daily_features,
+                    forecast_high=forecast_df
+                )
 
         # Add lagged features if historical data available
         if daily_df is not None:
