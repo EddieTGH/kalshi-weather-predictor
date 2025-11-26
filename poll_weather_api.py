@@ -1,15 +1,30 @@
 import requests
 import time
+import os
 from datetime import datetime, timedelta
 from forecast_fetcher import ForecastManager
 
+# Try to import storage handler for cloud storage support
+try:
+    from storage_handler import get_storage_handler
+    STORAGE_AVAILABLE = True
+except ImportError:
+    STORAGE_AVAILABLE = False
+    print("⚠ storage_handler not available, using local file only")
+
 # Configuration
-STATION = "KDEN"
+STATION = os.getenv('STATION', 'KDEN')
 BASE_URL = "https://api.weather.gov/stations/{}/observations/{}"
 OUTPUT_FILE = "observation_times.txt"
 
-# Starting observation time (UTC)
-STARTING_TIME = datetime(2025, 11, 26, 15, 35, 0)
+# Starting observation time (UTC) - can be overridden by environment variable
+default_start = "2025-11-26T15:35:00"
+start_time_str = os.getenv('STARTING_TIME_UTC', default_start)
+try:
+    STARTING_TIME = datetime.fromisoformat(start_time_str)
+except ValueError:
+    print(f"⚠ Invalid STARTING_TIME_UTC format, using default: {default_start}")
+    STARTING_TIME = datetime.fromisoformat(default_start)
 
 def utc_to_mst(utc_dt):
     """Convert UTC datetime to MST (UTC-7)"""
@@ -132,8 +147,16 @@ def check_observation(observation_time_utc):
 def main():
     """Main loop to continuously check observations."""
     print("Starting continuous observation polling...")
-    print(f"Results will be saved to: {OUTPUT_FILE}")
+    print(f"Station: {STATION}")
     print(f"Starting from: {STARTING_TIME.strftime('%Y-%m-%d %H:%M:%S')} UTC")
+
+    # Initialize storage handler
+    if STORAGE_AVAILABLE:
+        storage = get_storage_handler()
+    else:
+        # Fallback to None, will use direct file writing
+        storage = None
+        print(f"Results will be saved to: {OUTPUT_FILE}")
 
     # Initialize forecast manager and fetch initial forecast
     forecast_manager = ForecastManager()
@@ -142,85 +165,94 @@ def main():
 
     current_observation_time = STARTING_TIME
 
-    # Open file in append mode
-    with open(OUTPUT_FILE, 'a') as f:
-        while True:
-            # Check for this observation
-            found_time, temp_fahrenheit, found_obs_time = check_observation(current_observation_time)
+    # Main polling loop
+    while True:
+        # Check for this observation
+        found_time, temp_fahrenheit, found_obs_time = check_observation(current_observation_time)
 
-            # If nothing was found (skipped due to 20-min timeout), move to next interval
-            if found_time is None:
-                print(f"⚠ Skipping - no observation found. Moving to next 5-minute interval.")
-                current_observation_time += timedelta(minutes=5)
-                continue
-
-            # Convert observation time to MST (use the actual found observation time)
-            observation_time_mst = utc_to_mst(found_obs_time)
-            found_time_mst = utc_to_mst(found_time)
-
-            # Calculate delay in minutes
-            delay_minutes = (found_time_mst - observation_time_mst).total_seconds() / 60
-
-            # Get forecast and calculate delta
-            forecast_temp = forecast_manager.get_forecast(observation_time_mst)
-
-            # Build log entry with forecast comparison
-            if temp_fahrenheit is not None:
-                if forecast_temp is not None:
-                    delta = temp_fahrenheit - forecast_temp
-                    log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: {forecast_temp:.1f}°F | Diff: {delta:+.1f}°F"
-                else:
-                    log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: N/A | Diff: N/A"
-            else:
-                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
-
-            f.write(log_entry + "\n")  # Add line break after each entry
-            f.flush()  # Ensure it's written immediately
-
-            print(f"Logged to file: {log_entry}")
-
-            # Check if we just finished :50, if so, check :53 before moving to :55
-            current_minute = current_observation_time.minute
-            if current_minute == 50:
-                print("\n" + "~"*80)
-                print("Checking :53 observation (special hourly observation)")
-                print("~"*80)
-
-                # Create :53 observation time
-                observation_53 = current_observation_time.replace(minute=53)
-
-                # Check for :53 observation
-                found_time_53, temp_fahrenheit_53, found_obs_time_53 = check_observation(observation_53)
-
-                if found_time_53 is not None:
-                    # Log the :53 observation
-                    observation_time_mst_53 = utc_to_mst(found_obs_time_53)
-                    found_time_mst_53 = utc_to_mst(found_time_53)
-                    delay_minutes_53 = (found_time_mst_53 - observation_time_mst_53).total_seconds() / 60
-
-                    # Get forecast and calculate delta for :53
-                    forecast_temp_53 = forecast_manager.get_forecast(observation_time_mst_53)
-
-                    # Build log entry with forecast comparison
-                    if temp_fahrenheit_53 is not None:
-                        if forecast_temp_53 is not None:
-                            delta_53 = temp_fahrenheit_53 - forecast_temp_53
-                            log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: {forecast_temp_53:.1f}°F | Diff: {delta_53:+.1f}°F"
-                        else:
-                            log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: N/A | Diff: N/A"
-                    else:
-                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
-
-                    f.write(log_entry_53 + "\n")
-                    f.flush()
-                    print(f"Logged to file: {log_entry_53}")
-                else:
-                    print(f"⚠ Skipping :53 - no observation found.")
-
-            # Increment by 5 minutes for next observation
+        # If nothing was found (skipped due to 20-min timeout), move to next interval
+        if found_time is None:
+            print(f"⚠ Skipping - no observation found. Moving to next 5-minute interval.")
             current_observation_time += timedelta(minutes=5)
+            continue
 
-            print(f"\nMoving to next observation: {current_observation_time.strftime('%Y-%m-%d %H:%M:%S')} UTC")
+        # Convert observation time to MST (use the actual found observation time)
+        observation_time_mst = utc_to_mst(found_obs_time)
+        found_time_mst = utc_to_mst(found_time)
+
+        # Calculate delay in minutes
+        delay_minutes = (found_time_mst - observation_time_mst).total_seconds() / 60
+
+        # Get forecast and calculate delta
+        forecast_temp = forecast_manager.get_forecast(observation_time_mst)
+
+        # Build log entry with forecast comparison
+        if temp_fahrenheit is not None:
+            if forecast_temp is not None:
+                delta = temp_fahrenheit - forecast_temp
+                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: {forecast_temp:.1f}°F | Diff: {delta:+.1f}°F"
+            else:
+                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: N/A | Diff: N/A"
+        else:
+            log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
+
+        # Write to storage (S3 or local file)
+        if storage:
+            storage.append(log_entry)
+        else:
+            # Fallback to direct file writing
+            with open(OUTPUT_FILE, 'a') as f:
+                f.write(log_entry + "\n")
+
+        print(f"Logged: {log_entry}")
+
+        # Check if we just finished :50, if so, check :53 before moving to :55
+        current_minute = current_observation_time.minute
+        if current_minute == 50:
+            print("\n" + "~"*80)
+            print("Checking :53 observation (special hourly observation)")
+            print("~"*80)
+
+            # Create :53 observation time
+            observation_53 = current_observation_time.replace(minute=53)
+
+            # Check for :53 observation
+            found_time_53, temp_fahrenheit_53, found_obs_time_53 = check_observation(observation_53)
+
+            if found_time_53 is not None:
+                # Log the :53 observation
+                observation_time_mst_53 = utc_to_mst(found_obs_time_53)
+                found_time_mst_53 = utc_to_mst(found_time_53)
+                delay_minutes_53 = (found_time_mst_53 - observation_time_mst_53).total_seconds() / 60
+
+                # Get forecast and calculate delta for :53
+                forecast_temp_53 = forecast_manager.get_forecast(observation_time_mst_53)
+
+                # Build log entry with forecast comparison
+                if temp_fahrenheit_53 is not None:
+                    if forecast_temp_53 is not None:
+                        delta_53 = temp_fahrenheit_53 - forecast_temp_53
+                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: {forecast_temp_53:.1f}°F | Diff: {delta_53:+.1f}°F"
+                    else:
+                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: N/A | Diff: N/A"
+                else:
+                    log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
+
+                # Write to storage (S3 or local file)
+                if storage:
+                    storage.append(log_entry_53)
+                else:
+                    with open(OUTPUT_FILE, 'a') as f:
+                        f.write(log_entry_53 + "\n")
+
+                print(f"Logged: {log_entry_53}")
+            else:
+                print(f"⚠ Skipping :53 - no observation found.")
+
+        # Increment by 5 minutes for next observation
+        current_observation_time += timedelta(minutes=5)
+
+        print(f"\nMoving to next observation: {current_observation_time.strftime('%Y-%m-%d %H:%M:%S')} UTC")
 
 if __name__ == "__main__":
     main()
