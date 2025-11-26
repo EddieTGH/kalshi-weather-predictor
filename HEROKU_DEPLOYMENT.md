@@ -84,11 +84,13 @@ heroku logs --tail
 ### Option 1: Install boto3 for S3
 
 1. Add to `requirements.txt`:
+
 ```
 boto3>=1.28.0
 ```
 
 2. Set Heroku config vars:
+
 ```bash
 heroku config:set AWS_ACCESS_KEY_ID=your_key
 heroku config:set AWS_SECRET_ACCESS_KEY=your_secret
@@ -100,11 +102,13 @@ heroku config:set S3_BUCKET_NAME=your-bucket-name
 ### Option 2: Use Heroku Postgres
 
 1. Add Postgres addon:
+
 ```bash
 heroku addons:create heroku-postgresql:essential-0
 ```
 
 2. Add `psycopg2` to requirements.txt:
+
 ```
 psycopg2-binary>=2.9.0
 ```
@@ -123,6 +127,7 @@ heroku config:set STATION="KDEN"
 ```
 
 To view all config vars:
+
 ```bash
 heroku config
 ```
@@ -132,26 +137,31 @@ heroku config
 ## Monitoring & Management
 
 ### View Running Processes
+
 ```bash
 heroku ps
 ```
 
 ### Restart the Worker
+
 ```bash
 heroku restart
 ```
 
 ### Stop the Worker
+
 ```bash
 heroku ps:scale worker=0
 ```
 
 ### Start the Worker
+
 ```bash
 heroku ps:scale worker=1
 ```
 
 ### View Real-Time Logs
+
 ```bash
 heroku logs --tail --source app
 ```
@@ -177,11 +187,13 @@ heroku ps:type basic
 ### Worker Not Running
 
 Check if worker is scaled:
+
 ```bash
 heroku ps
 ```
 
 Should show:
+
 ```
 === worker (Basic): python poll_weather_api.py (1)
 worker.1: up 2025/11/26 10:30:00 -0700 (~ 1h ago)
@@ -190,6 +202,7 @@ worker.1: up 2025/11/26 10:30:00 -0700 (~ 1h ago)
 ### Import Errors
 
 Make sure all dependencies are in `requirements.txt`:
+
 ```bash
 pip freeze > requirements.txt
 git add requirements.txt
@@ -200,6 +213,7 @@ git push heroku main
 ### Logs Show Errors
 
 View detailed logs:
+
 ```bash
 heroku logs --tail
 ```
@@ -207,6 +221,7 @@ heroku logs --tail
 ### Dyno Keeps Restarting
 
 Check memory usage - if exceeding limits, upgrade dyno type:
+
 ```bash
 heroku ps:type standard-1x
 ```
