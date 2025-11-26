@@ -1,6 +1,7 @@
 import requests
 import time
 from datetime import datetime, timedelta
+from forecast_fetcher import ForecastManager
 
 # Configuration
 STATION = "KDEN"
@@ -8,7 +9,7 @@ BASE_URL = "https://api.weather.gov/stations/{}/observations/{}"
 OUTPUT_FILE = "observation_times.txt"
 
 # Starting observation time (UTC)
-STARTING_TIME = datetime(2025, 11, 26, 14, 40, 0)
+STARTING_TIME = datetime(2025, 11, 26, 15, 35, 0)
 
 def utc_to_mst(utc_dt):
     """Convert UTC datetime to MST (UTC-7)"""
@@ -54,7 +55,7 @@ def try_observation(observation_time_utc):
                 except Exception as e:
                     print(f"Warning: Could not extract temperature: {e}")
 
-                return datetime.now(), temp_fahrenheit, observation_time_utc
+                return datetime.utcnow(), temp_fahrenheit, observation_time_utc
     except Exception as e:
         print(f"Error checking {observation_time_str}: {e}")
 
@@ -111,9 +112,10 @@ def check_observation(observation_time_utc):
                 if result:
                     found_time, temp_fahrenheit, found_obs_time = result
                     found_obs_time_mst = utc_to_mst(found_obs_time)
+                    found_time_mst = utc_to_mst(found_time)
                     print(f"✓ FOUND!")
                     print(f"\n{'='*80}")
-                    print(f"✓ FOUND {found_obs_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time)}")
+                    print(f"✓ FOUND {found_obs_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)}")
                     if temp_fahrenheit is not None:
                         print(f"✓ Temperature: {temp_fahrenheit:.1f}°F")
                     print(f"{'='*80}\n")
@@ -132,6 +134,11 @@ def main():
     print("Starting continuous observation polling...")
     print(f"Results will be saved to: {OUTPUT_FILE}")
     print(f"Starting from: {STARTING_TIME.strftime('%Y-%m-%d %H:%M:%S')} UTC")
+
+    # Initialize forecast manager and fetch initial forecast
+    forecast_manager = ForecastManager()
+    forecast_manager.fetch_forecast()
+    forecast_manager.print_forecast_summary()
 
     current_observation_time = STARTING_TIME
 
@@ -154,11 +161,18 @@ def main():
             # Calculate delay in minutes
             delay_minutes = (found_time_mst - observation_time_mst).total_seconds() / 60
 
-            # Log to file with temperature and delay
+            # Get forecast and calculate delta
+            forecast_temp = forecast_manager.get_forecast(observation_time_mst)
+
+            # Build log entry with forecast comparison
             if temp_fahrenheit is not None:
-                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Temp: {temp_fahrenheit:.1f}°F | Delay: {delay_minutes:.0f} min"
+                if forecast_temp is not None:
+                    delta = temp_fahrenheit - forecast_temp
+                    log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: {forecast_temp:.1f}°F | Diff: {delta:+.1f}°F"
+                else:
+                    log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: {temp_fahrenheit:.1f}°F | Forecasted: N/A | Diff: N/A"
             else:
-                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Temp: N/A | Delay: {delay_minutes:.0f} min"
+                log_entry = f"✓ FOUND {observation_time_mst.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst)} | Delay: {delay_minutes:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
 
             f.write(log_entry + "\n")  # Add line break after each entry
             f.flush()  # Ensure it's written immediately
@@ -181,12 +195,21 @@ def main():
                 if found_time_53 is not None:
                     # Log the :53 observation
                     observation_time_mst_53 = utc_to_mst(found_obs_time_53)
-                    delay_minutes_53 = (found_time_53 - observation_time_mst_53).total_seconds() / 60
+                    found_time_mst_53 = utc_to_mst(found_time_53)
+                    delay_minutes_53 = (found_time_mst_53 - observation_time_mst_53).total_seconds() / 60
 
+                    # Get forecast and calculate delta for :53
+                    forecast_temp_53 = forecast_manager.get_forecast(observation_time_mst_53)
+
+                    # Build log entry with forecast comparison
                     if temp_fahrenheit_53 is not None:
-                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_53)} | Temp: {temp_fahrenheit_53:.1f}°F | Delay: {delay_minutes_53:.0f} min"
+                        if forecast_temp_53 is not None:
+                            delta_53 = temp_fahrenheit_53 - forecast_temp_53
+                            log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: {forecast_temp_53:.1f}°F | Diff: {delta_53:+.1f}°F"
+                        else:
+                            log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: {temp_fahrenheit_53:.1f}°F | Forecasted: N/A | Diff: N/A"
                     else:
-                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_53)} | Temp: N/A | Delay: {delay_minutes_53:.0f} min"
+                        log_entry_53 = f"✓ FOUND {observation_time_mst_53.strftime('%H:%M:%S')} Observation AT {format_time_hhmmss(found_time_mst_53)} | Delay: {delay_minutes_53:.0f} min | Temp: N/A | Forecasted: N/A | Diff: N/A"
 
                     f.write(log_entry_53 + "\n")
                     f.flush()

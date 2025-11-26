@@ -1,0 +1,12 @@
+✓ FOUND 08:20:00 Observation AT 08:33:41 | Delay: 14 min | Temp: 23.0°F | Forecasted: 27.0°F | Diff: -4.0°F
+✓ FOUND 08:25:00 Observation AT 08:38:15 | Delay: 13 min | Temp: 24.0°F | Forecasted: 27.0°F | Diff: -3.0°F
+✓ FOUND 08:30:00 Observation AT 08:43:22 | Delay: 13 min | Temp: 25.0°F | Forecasted: 27.0°F | Diff: -2.0°F
+✓ FOUND 08:35:00 Observation AT 08:48:45 | Delay: 14 min | Temp: 26.0°F | Forecasted: 32.0°F | Diff: -6.0°F
+✓ FOUND 08:40:00 Observation AT 08:53:12 | Delay: 13 min | Temp: 27.0°F | Forecasted: 32.0°F | Diff: -5.0°F
+✓ FOUND 08:45:00 Observation AT 08:58:34 | Delay: 14 min | Temp: 28.0°F | Forecasted: 32.0°F | Diff: -4.0°F
+✓ FOUND 08:50:00 Observation AT 09:03:56 | Delay: 14 min | Temp: 29.0°F | Forecasted: 32.0°F | Diff: -3.0°F
+✓ FOUND 08:53:00 Observation AT 09:06:18 | Delay: 13 min | Temp: 30.0°F | Forecasted: 32.0°F | Diff: -2.0°F
+✓ FOUND 08:55:00 Observation AT 09:08:42 | Delay: 14 min | Temp: 31.0°F | Forecasted: 32.0°F | Diff: -1.0°F
+✓ FOUND 09:00:00 Observation AT 09:13:09 | Delay: 13 min | Temp: 32.0°F | Forecasted: 32.0°F | Diff: +0.0°F
+✓ FOUND 09:05:00 Observation AT 09:18:27 | Delay: 13 min | Temp: 33.0°F | Forecasted: 32.0°F | Diff: +1.0°F
+✓ FOUND 09:10:00 Observation AT 09:23:51 | Delay: 14 min | Temp: 34.0°F | Forecasted: 32.0°F | Diff: +2.0°F
