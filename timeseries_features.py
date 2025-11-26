@@ -181,10 +181,23 @@ class TimeSeriesFeatureEngineer:
         """
         df = df.copy()
 
+        # Convert daily_highs Series to dict for faster lookup
+        # Ensure dates are normalized (date only, no time)
+        daily_highs_dict = {}
+        for date, value in daily_highs.items():
+            if isinstance(date, str):
+                date = pd.to_datetime(date).date()
+            elif isinstance(date, pd.Timestamp):
+                date = date.date()
+            daily_highs_dict[date] = value
+
         for lag in lags:
             col_name = f'tmax_lag_{lag}d'
             df[col_name] = df['date'].apply(
-                lambda d: daily_highs.get(pd.to_datetime(d) - pd.Timedelta(days=lag), np.nan)
+                lambda d: daily_highs_dict.get(
+                    (pd.to_datetime(d) - pd.Timedelta(days=lag)).date(),
+                    np.nan
+                )
             )
 
         return df
