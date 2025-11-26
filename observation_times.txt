@@ -1,1 +1,11 @@
-✓ FOUND 16:45 Observation AT 17:13:19 | Temp: 39.2°F
+✓ FOUND 16:50 Observation AT 17:13:42 | Temp: 39.2°F | Delay: 24 mins
+✓ FOUND 16:55 Observation AT 17:14:00 | Temp: 39.2°F | Delay: 19 mins
+✓ FOUND 17:00 Observation AT 17:14:01 | Temp: 39.2°F | Delay: 14 mins
+✓ FOUND 23:15 Observation AT 23:29:45 | Temp: 19.4°F | Delay: 14 mins
+✓ FOUND 23:20 Observation AT 23:29:47 | Temp: 19.4°F | Delay: 9 mins
+✓ FOUND 23:25 Observation AT 23:34:49 | Temp: 19.4°F | Delay: 10 mins
+✓ FOUND 23:40 Observation AT 00:02:21 | Temp: 19.4°F | Delay: 22 mins
+✓ FOUND 00:00 Observation AT 00:19:46 | Temp: 17.6°F | Delay: 17 mins
+✓ FOUND 00:05 Observation AT 00:22:26 | Temp: 17.6°F | Delay: 17 mins
+✓ FOUND 00:10 Observation AT 00:25:36 | Temp: 17.6°F | Delay: 16 mins
+-----
