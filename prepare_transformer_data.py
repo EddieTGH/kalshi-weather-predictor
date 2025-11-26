@@ -1,0 +1,261 @@
+"""
+Prepare Sequence Data for Temporal Transformer
+
+Converts time series observations into sequences for transformer training.
+
+Example:
+    For predicting the daily high on Nov 26:
+    - Input sequence: Observations from 6 AM to 12 PM (12 hourly observations)
+    - Features per observation: temp, wind, humidity, dewpoint, etc.
+    - Output: Daily high temperature
+
+This creates (sequence_length, n_features) arrays from the raw time series.
+"""
+import pandas as pd
+import numpy as np
+from datetime import time as datetime_time
+from typing import Tuple, List
+
+
+class TransformerDataPrep:
+    """
+    Prepares time series data for transformer models.
+    """
+
+    def __init__(
+        self,
+        sequence_hours=12,
+        start_hour=0,
+        feature_columns=None
+    ):
+        """
+        Initialize data preparation.
+
+        Args:
+            sequence_hours: Number of hours to include in each sequence
+            start_hour: Starting hour of the day (0 = midnight)
+            feature_columns: List of feature columns to use
+        """
+        self.sequence_hours = sequence_hours
+        self.start_hour = start_hour
+        self.feature_columns = feature_columns or [
+            'tmpf', 'dwpf', 'sknt', 'relh', 'p01i',
+            'hour_sin', 'hour_cos'
+        ]
+
+    def create_sequences(
+        self,
+        timeseries_df: pd.DataFrame,
+        daily_df: pd.DataFrame
+    ) -> Tuple[np.ndarray, np.ndarray, pd.DataFrame]:
+        """
+        Create sequences from time series data.
+
+        Args:
+            timeseries_df: DataFrame with time series observations
+                Required columns: 'valid' (timestamp), feature columns
+            daily_df: DataFrame with daily highs
+                Required columns: 'date', 'TMAX'
+
+        Returns:
+            X: Sequences array (n_samples, seq_len, n_features)
+            y: Targets array (n_samples,)
+            metadata: DataFrame with date and other info for each sample
+        """
+        print("\n" + "=" * 80)
+        print("CREATING TRANSFORMER SEQUENCES")
+        print("=" * 80)
+
+        # Ensure proper date/time columns
+        timeseries_df = timeseries_df.copy()
+        timeseries_df['valid'] = pd.to_datetime(timeseries_df['valid'])
+        timeseries_df['date'] = timeseries_df['valid'].dt.date
+        timeseries_df['hour'] = timeseries_df['valid'].dt.hour
+        timeseries_df['minute'] = timeseries_df['valid'].dt.minute
+
+        # Add time-of-day features if not present
+        if 'hour_sin' not in timeseries_df.columns:
+            timeseries_df['hour_sin'] = np.sin(2 * np.pi * timeseries_df['hour'] / 24)
+            timeseries_df['hour_cos'] = np.cos(2 * np.pi * timeseries_df['hour'] / 24)
+
+        # Prepare daily targets
+        daily_df = daily_df.copy()
+        daily_df['date'] = pd.to_datetime(daily_df['date']).dt.date
+
+        # Get unique dates in time series
+        dates = sorted(timeseries_df['date'].unique())
+
+        print(f"\nConfiguration:")
+        print(f"  Sequence length: {self.sequence_hours} hours")
+        print(f"  Start hour: {self.start_hour}:00")
+        print(f"  End hour: {self.start_hour + self.sequence_hours}:00")
+        print(f"  Features: {len(self.feature_columns)}")
+        for feat in self.feature_columns:
+            print(f"    - {feat}")
+
+        # Check which features are available
+        available_features = [f for f in self.feature_columns if f in timeseries_df.columns]
+        missing_features = [f for f in self.feature_columns if f not in timeseries_df.columns]
+
+        if missing_features:
+            print(f"\n⚠ Warning: Missing features: {missing_features}")
+            print(f"  Using {len(available_features)} available features")
+            self.feature_columns = available_features
+
+        sequences = []
+        targets = []
+        metadata = []
+
+        print(f"\nProcessing {len(dates)} days...")
+
+        for date in dates:
+            # Get observations for this date
+            day_obs = timeseries_df[timeseries_df['date'] == date].copy()
+
+            # Filter to desired time range
+            day_obs = day_obs[
+                (day_obs['hour'] >= self.start_hour) &
+                (day_obs['hour'] < self.start_hour + self.sequence_hours)
+            ].sort_values('valid')
+
+            # Check if we have enough observations
+            if len(day_obs) < self.sequence_hours * 0.5:  # At least 50% coverage
+                continue
+
+            # Get target (daily high)
+            daily_row = daily_df[daily_df['date'] == date]
+            if daily_row.empty or pd.isna(daily_row['TMAX'].iloc[0]):
+                continue
+
+            target = daily_row['TMAX'].iloc[0]
+
+            # Create sequence by sampling observations
+            sequence = self._create_sequence_from_obs(day_obs, self.sequence_hours)
+
+            if sequence is not None:
+                sequences.append(sequence)
+                targets.append(target)
+                metadata.append({
+                    'date': date,
+                    'num_obs': len(day_obs),
+                    'target': target
+                })
+
+        print(f"\n✓ Created {len(sequences)} sequences")
+
+        if len(sequences) == 0:
+            raise ValueError("No valid sequences created! Check your data.")
+
+        X = np.array(sequences)
+        y = np.array(targets)
+        metadata_df = pd.DataFrame(metadata)
+
+        print(f"\nOutput shapes:")
+        print(f"  X: {X.shape} (n_samples, seq_len, n_features)")
+        print(f"  y: {y.shape} (n_samples,)")
+
+        # Check for NaN values
+        nan_sequences = np.isnan(X).any(axis=(1, 2)).sum()
+        if nan_sequences > 0:
+            print(f"\n⚠ Warning: {nan_sequences} sequences contain NaN values")
+            print("  These will be removed before training")
+
+            # Remove sequences with NaN
+            valid_mask = ~np.isnan(X).any(axis=(1, 2))
+            X = X[valid_mask]
+            y = y[valid_mask]
+            metadata_df = metadata_df[valid_mask].reset_index(drop=True)
+
+            print(f"  After removal: {X.shape[0]} sequences")
+
+        print("\n" + "=" * 80)
+
+        return X, y, metadata_df
+
+    def _create_sequence_from_obs(
+        self,
+        observations: pd.DataFrame,
+        target_length: int
+    ) -> np.ndarray:
+        """
+        Create a fixed-length sequence from observations.
+
+        If we have fewer observations than target_length, we interpolate.
+        If we have more, we sample uniformly.
+
+        Args:
+            observations: DataFrame with observations for one day
+            target_length: Desired sequence length
+
+        Returns:
+            Sequence array (target_length, n_features) or None if not enough data
+        """
+        if len(observations) == 0:
+            return None
+
+        # Extract feature values
+        feature_matrix = observations[self.feature_columns].values
+
+        # Handle NaN values by forward/backward fill
+        for i in range(feature_matrix.shape[1]):
+            col = feature_matrix[:, i]
+            if np.isnan(col).any():
+                # Forward fill
+                mask = np.isnan(col)
+                idx = np.where(~mask)[0]
+                if len(idx) > 0:
+                    col[mask] = np.interp(np.flatnonzero(mask), idx, col[idx])
+                feature_matrix[:, i] = col
+
+        # If we have exactly the right length, return as-is
+        if len(feature_matrix) == target_length:
+            return feature_matrix
+
+        # If we have fewer observations, interpolate to target length
+        elif len(feature_matrix) < target_length:
+            # Create indices for interpolation
+            old_indices = np.linspace(0, 1, len(feature_matrix))
+            new_indices = np.linspace(0, 1, target_length)
+
+            interpolated = np.zeros((target_length, feature_matrix.shape[1]))
+            for i in range(feature_matrix.shape[1]):
+                interpolated[:, i] = np.interp(new_indices, old_indices, feature_matrix[:, i])
+
+            return interpolated
+
+        # If we have more observations, sample uniformly
+        else:
+            indices = np.linspace(0, len(feature_matrix) - 1, target_length, dtype=int)
+            return feature_matrix[indices]
+
+
+# Example usage
+if __name__ == "__main__":
+    print("Transformer Data Preparation - Demo")
+    print("=" * 80)
+
+    # This would normally use real data
+    # For demo, we'll just show the usage pattern
+
+    print("\nUsage:")
+    print("""
+    # Load your data
+    df_ts = pd.read_csv('data/kden_timeseries_3yr.csv')
+    df_daily = pd.read_csv('data/raw_weather_data.csv')
+
+    # Create data prep
+    prep = TransformerDataPrep(
+        sequence_hours=12,  # Use 12 hours of observations
+        start_hour=0,       # Start at midnight
+        feature_columns=['tmpf', 'dwpf', 'sknt', 'relh', 'p01i']
+    )
+
+    # Create sequences
+    X, y, metadata = prep.create_sequences(df_ts, df_daily)
+
+    # X is now ready for transformer training!
+    # Shape: (n_samples, 12, n_features)
+    """)
+
+    print("\n" + "=" * 80)
+    print("Ready to prepare real data!")
