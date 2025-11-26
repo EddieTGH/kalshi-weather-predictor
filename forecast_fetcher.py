@@ -20,7 +20,7 @@ class ForecastManager:
         self.station_lon = station_lon
         self.forecast_data = {}
         self.last_fetch_time = None
-        self.refresh_interval_hours = 2
+        self.refresh_interval_hours = 1
 
     def fetch_forecast(self):
         """
@@ -126,3 +126,8 @@ class ForecastManager:
             print(f"  {dt.strftime('%Y-%m-%d %I:%M %p MST')}: {temp:.1f}°F")
 
         print("=" * 80 + "\n")
+
+if __name__ == "__main__":
+    h = ForecastManager()
+    h.fetch_forecast()
+    h.print_forecast_summary()
