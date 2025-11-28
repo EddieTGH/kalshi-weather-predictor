@@ -174,8 +174,20 @@ def main():
     print("=" * 80)
 
     import torch
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    print(f"\nUsing device: {device}")
+
+    # Device selection: CUDA (NVIDIA) > MPS (Apple Silicon) > CPU
+    if torch.cuda.is_available():
+        device = 'cuda'
+        print(f"\n🖥️  Using device: {device}")
+        print(f"  GPU: {torch.cuda.get_device_name(0)}")
+    elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+        device = 'mps'
+        print(f"\n🍎 Using device: {device} (Apple Silicon GPU)")
+        print("  This will be much faster than CPU!")
+    else:
+        device = 'cpu'
+        print(f"\n💻 Using device: {device}")
+        print("  Note: Training will be slower on CPU")
 
     tracker = hyperparameter_search(
         X_train, y_train,
