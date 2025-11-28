@@ -382,13 +382,35 @@ class PredictionGenerator:
         """
         model = self.models[model_name]
 
+        # Get features the model expects
+        if hasattr(model, 'feature_names_in_'):
+            # sklearn XGBoost with feature names
+            expected_features = model.feature_names_in_
+        elif hasattr(model, 'feature_names'):
+            # Some XGBoost versions store it here
+            expected_features = model.feature_names
+        else:
+            # Fallback: use all columns
+            expected_features = X.columns
+
+        # Select only the features the model was trained on
+        # Handle missing features (fill with 0) and extra features (drop)
+        X_aligned = pd.DataFrame(index=X.index)
+        for feat in expected_features:
+            if feat in X.columns:
+                X_aligned[feat] = X[feat]
+            else:
+                # Feature missing in data - fill with 0
+                X_aligned[feat] = 0
+                print(f"    Warning: Feature '{feat}' missing, filling with 0")
+
         # Handle different XGBoost formats
         if isinstance(model, xgb.Booster):
-            dmatrix = xgb.DMatrix(X)
+            dmatrix = xgb.DMatrix(X_aligned)
             return model.predict(dmatrix)
         else:
             # sklearn-style XGBoost
-            return model.predict(X)
+            return model.predict(X_aligned)
 
     def generate_all_predictions(self, splits: Dict) -> pd.DataFrame:
         """
