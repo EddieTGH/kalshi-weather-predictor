@@ -78,14 +78,17 @@ class PredictionGenerator:
                 print(f"  Columns: {list(df.columns[:10])}...")
 
                 # Separate features and target
-                if 'tmax' in df.columns:
+                if 'TMAX' in df.columns:
+                    y = df['TMAX']
+                    X = df.drop(columns=['TMAX'])
+                elif 'tmax' in df.columns:
                     y = df['tmax']
                     X = df.drop(columns=['tmax'])
                 elif 'actual_high' in df.columns:
                     y = df['actual_high']
                     X = df.drop(columns=['actual_high'])
                 else:
-                    raise ValueError("No target column found (tmax or actual_high)")
+                    raise ValueError("No target column found (TMAX, tmax, or actual_high)")
 
                 return X, y
 
@@ -101,8 +104,16 @@ class PredictionGenerator:
                 df = pd.read_csv(filepath)
                 print(f"  Shape: {df.shape}")
 
-                y = df['tmax']
-                X = df.drop(columns=['tmax'])
+                # Handle different column names
+                if 'TMAX' in df.columns:
+                    y = df['TMAX']
+                    X = df.drop(columns=['TMAX'])
+                elif 'tmax' in df.columns:
+                    y = df['tmax']
+                    X = df.drop(columns=['tmax'])
+                else:
+                    raise ValueError("No target column found in NWS data")
+
                 return X, y
 
         raise FileNotFoundError(
