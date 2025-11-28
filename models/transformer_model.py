@@ -185,7 +185,16 @@ class WeatherTransformerModel:
             device: Device to run on ('cuda' or 'cpu')
         """
         self.input_dim = input_dim
-        self.device = device if device else ('cuda' if torch.cuda.is_available() else 'cpu')
+
+        # Device selection: CUDA (NVIDIA) > MPS (Apple Silicon) > CPU
+        if device:
+            self.device = device
+        elif torch.cuda.is_available():
+            self.device = 'cuda'
+        elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+            self.device = 'mps'
+        else:
+            self.device = 'cpu'
 
         # Create model
         self.model = TemporalTransformer(

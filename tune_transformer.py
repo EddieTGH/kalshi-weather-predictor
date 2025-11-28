@@ -54,6 +54,23 @@ class ExperimentTracker:
         else:
             self.configs = {}
 
+    def _convert_to_native_types(self, obj):
+        """Convert numpy types to native Python types for JSON serialization."""
+        if isinstance(obj, dict):
+            return {k: self._convert_to_native_types(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [self._convert_to_native_types(item) for item in obj]
+        elif isinstance(obj, (np.integer, np.int64, np.int32)):
+            return int(obj)
+        elif isinstance(obj, (np.floating, np.float64, np.float32)):
+            return float(obj)
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif pd.isna(obj):
+            return None
+        else:
+            return obj
+
     def log_experiment(self, config, metrics, model_path=None):
         """
         Log an experiment with its config and results.
@@ -68,6 +85,10 @@ class ExperimentTracker:
         """
         # Create experiment ID
         experiment_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # Convert to native types for JSON serialization
+        config = self._convert_to_native_types(config)
+        metrics = self._convert_to_native_types(metrics)
 
         # Combine config and metrics
         result = {
