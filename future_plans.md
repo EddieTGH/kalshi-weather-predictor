@@ -5,6 +5,8 @@
 4. We can predict the time of day at which the high hits given that we have NWS observations all the way back with IEM dataset.
 5. Can collect and train on more than just the last 3 years of data...?
 
+5.5 QOL: Check the data fetched from features of predict and make sure they're right.
+
 6. We only use forecasts from OpenMETEO, not NOAA/NWS (which is available, but not from a long time ago). Can we integrate other forecasts that have current + historical (past 3 years, etc.)?
 
 ⏺ Excellent news! The test results show:
