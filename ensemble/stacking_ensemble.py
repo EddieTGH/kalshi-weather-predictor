@@ -24,7 +24,8 @@ class StackingEnsemble(EnsembleModel):
     def __init__(self,
                  model_names: List[str],
                  meta_learner: Optional[BaseEstimator] = None,
-                 use_original_features: bool = False):
+                 use_original_features: bool = False,
+                 min_std: float = 0.5):
         """
         Initialize stacking ensemble.
 
@@ -34,10 +35,13 @@ class StackingEnsemble(EnsembleModel):
                          If None, uses Ridge regression
             use_original_features: If True, also pass original features
                                    to meta-learner (not just predictions)
+            min_std: Minimum standard deviation (fallback for uncertainty)
         """
         super().__init__(model_names)
         self.meta_learner = meta_learner or Ridge(alpha=1.0)
         self.use_original_features = use_original_features
+        self.min_std = min_std
+        self.residual_std: Optional[float] = None
 
     def fit(self,
             predictions: pd.DataFrame,
@@ -69,6 +73,12 @@ class StackingEnsemble(EnsembleModel):
 
         # Train meta-learner
         self.meta_learner.fit(X_meta, y)
+
+        # Estimate uncertainty from meta-learner residuals
+        y_pred = self.meta_learner.predict(X_meta)
+        residuals = y - y_pred
+        self.residual_std = max(np.std(residuals), self.min_std)
+
         self.is_fitted = True
 
         # Store metadata
@@ -76,6 +86,7 @@ class StackingEnsemble(EnsembleModel):
             'meta_learner': str(type(self.meta_learner).__name__),
             'use_original_features': self.use_original_features,
             'n_meta_features': X_meta.shape[1],
+            'residual_std': float(self.residual_std),
             'validation_mae': self.evaluate(predictions, actuals, original_features)['mae']
         }
 
@@ -152,6 +163,46 @@ class StackingEnsemble(EnsembleModel):
             X_meta = np.hstack([X_meta, original_features.values])
 
         return X_meta
+
+    def predict_mean(self,
+                     predictions: pd.DataFrame,
+                     original_features: Optional[pd.DataFrame] = None) -> np.ndarray:
+        """
+        Generate ensemble mean predictions.
+
+        For stacking, this is the meta-learner's prediction.
+
+        Args:
+            predictions: DataFrame with columns for each model's predictions
+            original_features: Optional DataFrame with original features
+
+        Returns:
+            Array of mean predictions
+        """
+        return self.predict(predictions, original_features)
+
+    def predict_std(self,
+                    predictions: pd.DataFrame,
+                    original_features: Optional[pd.DataFrame] = None) -> np.ndarray:
+        """
+        Generate ensemble uncertainty.
+
+        For stacking, uncertainty is estimated from meta-learner residuals
+        during training. Returns constant std for all predictions.
+
+        Args:
+            predictions: DataFrame with columns for each model's predictions
+            original_features: Optional DataFrame with original features
+
+        Returns:
+            Array of standard deviation estimates (constant value)
+        """
+        if not self.is_fitted:
+            raise RuntimeError("Model must be fitted before prediction")
+
+        # Return constant std based on training residuals
+        n_samples = len(predictions)
+        return np.full(n_samples, self.residual_std)
 
     def get_feature_importance(self) -> Optional[Dict[str, float]]:
         """
