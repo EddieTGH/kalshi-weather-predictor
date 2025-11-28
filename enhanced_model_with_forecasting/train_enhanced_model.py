@@ -19,6 +19,11 @@ import numpy as np
 import os
 from datetime import datetime
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+import sys
+
+# Add parent directory to path for imports
+parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, parent_dir)
 
 from models.xgboost_model import XGBoostModel
 
@@ -78,20 +83,48 @@ def train_enhanced_model():
             weather_features.append(feat)
 
     # Forecast features (if available)
-    forecast_features = []
-    for feat in ['forecast_high', 'forecast_low',
-                 'forecast_precip', 'forecast_wind']:
-        if feat in df.columns:
-            forecast_features.append(feat)
-
-    # Seasonal features
-    seasonal_features = [
-        'day_of_year_sin', 'day_of_year_cos',
-        'month_sin', 'month_cos'
+    # GFS Seamless forecasts
+    gfs_forecast_features = [
+        'forecast_gfs_seamless_high', 'forecast_gfs_seamless_low',
+        'forecast_gfs_seamless_precip',
+        'forecast_gfs_seamless_weather_code', 'forecast_gfs_seamless_wind'
+    ]
+    # ICON Seamless forecasts
+    icon_forecast_features = [
+        'forecast_icon_seamless_high', 'forecast_icon_seamless_low',
+        'forecast_icon_seamless_precip',
+        'forecast_icon_seamless_weather_code', 'forecast_icon_seamless_wind'
+    ]
+    # GEM Seamless forecasts
+    gem_forecast_features = [
+        'forecast_gem_seamless_high', 'forecast_gem_seamless_low',
+        'forecast_gem_seamless_precip',
+        'forecast_gem_seamless_weather_code', 'forecast_gem_seamless_wind'
+    ]
+    # Ensemble forecast features
+    ensemble_forecast_features = [
+        'forecast_ensemble_high_mean', 'forecast_ensemble_high_std',
+        'forecast_ensemble_low_mean', 'forecast_ensemble_low_std'
     ]
 
+    # Combine all forecast features and check which are available
+    all_forecast_features = (gfs_forecast_features + icon_forecast_features +
+                            gem_forecast_features + ensemble_forecast_features)
+    forecast_features = [f for f in all_forecast_features if f in df.columns]
+
+    # Seasonal features
+    seasonal_features = []
+    for feat in ['day_of_year', 'month', 'day_of_week',
+                 'day_of_year_sin', 'day_of_year_cos',
+                 'month_sin', 'month_cos']:
+        if feat in df.columns:
+            seasonal_features.append(feat)
+
     # Lag features
-    lag_features = ['tmax_lag_1d', 'tmax_lag_2d', 'tmax_lag_3d']
+    lag_features = []
+    for feat in ['tmax_lag_1d', 'tmax_lag_2d', 'tmax_lag_3d']:
+        if feat in df.columns:
+            lag_features.append(feat)
 
     # Combine all features
     all_features = feature_cols + weather_features + forecast_features + seasonal_features + lag_features
@@ -105,8 +138,15 @@ def train_enhanced_model():
             print(f"    ✓ {f}")
     print(f"  Forecast features: {len(forecast_features)}")
     if forecast_features:
-        for f in forecast_features:
-            print(f"    ✓ {f}")
+        # Show by model type
+        gfs_count = sum(1 for f in forecast_features if 'gfs' in f)
+        icon_count = sum(1 for f in forecast_features if 'icon' in f)
+        gem_count = sum(1 for f in forecast_features if 'gem' in f)
+        ensemble_count = sum(1 for f in forecast_features if 'ensemble' in f)
+        print(f"    GFS Seamless: {gfs_count}")
+        print(f"    ICON Seamless: {icon_count}")
+        print(f"    GEM Seamless: {gem_count}")
+        print(f"    Ensemble: {ensemble_count}")
     print(f"  Seasonal features: {len(seasonal_features)}")
     print(f"  Lag features: {len(lag_features)}")
     print(f"\nTotal features: {len(available_features)}")
@@ -217,11 +257,11 @@ def train_enhanced_model():
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    model_file = f'outputs/enhanced_model_{timestamp}.pkl'
+    model_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_model_{timestamp}.pkl'
     model.save_model(model_file)
     print(f"\n✓ Model saved: {model_file}")
 
-    importance_file = f'outputs/enhanced_importance_{timestamp}.csv'
+    importance_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_importance_{timestamp}.csv'
     importance_df.to_csv(importance_file, index=False)
     print(f"✓ Feature importance saved: {importance_file}")
 
@@ -232,7 +272,7 @@ def train_enhanced_model():
         'error': y_pred_test - y_test.values,
         'abs_error': np.abs(y_pred_test - y_test.values)
     })
-    predictions_file = f'outputs/enhanced_predictions_{timestamp}.csv'
+    predictions_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_predicts_{timestamp}.csv'
     predictions_df.to_csv(predictions_file, index=False)
     print(f"✓ Predictions saved: {predictions_file}")
 
