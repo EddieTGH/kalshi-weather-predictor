@@ -175,22 +175,41 @@ class PredictionGenerator:
         if not HAS_XGBOOST:
             return False
 
-        # Try common paths
+        # If specific path provided, try that first
+        if model_path and os.path.exists(model_path):
+            print(f"  ✓ Loading Enhanced XGBoost from: {model_path}")
+            with open(model_path, 'rb') as f:
+                self.models['enhanced_xgb'] = pickle.load(f)
+            return True
+
+        # Auto-find most recent model in outputs/ directory
+        if os.path.exists('outputs'):
+            import glob
+            enhanced_models = glob.glob('outputs/enhanced_model_*.pkl')
+            if enhanced_models:
+                # Sort by modification time, get most recent
+                latest_model = max(enhanced_models, key=os.path.getmtime)
+                print(f"  ✓ Loading Enhanced XGBoost from: {latest_model}")
+                with open(latest_model, 'rb') as f:
+                    self.models['enhanced_xgb'] = pickle.load(f)
+                return True
+
+        # Try other common paths
         search_paths = [
-            model_path,
             'enhanced_xgb_model.pkl',
             'models/enhanced_xgb_model.pkl',
             'results/enhanced_xgb/model.pkl',
         ]
 
         for path in search_paths:
-            if path and os.path.exists(path):
+            if os.path.exists(path):
                 print(f"  ✓ Loading Enhanced XGBoost from: {path}")
                 with open(path, 'rb') as f:
                     self.models['enhanced_xgb'] = pickle.load(f)
                 return True
 
         print("  ⚠ Enhanced XGBoost model not found")
+        print("    Run: python train_enhanced_model.py")
         return False
 
     def load_nws_xgboost(self, model_path: str = None) -> bool:
@@ -206,21 +225,41 @@ class PredictionGenerator:
         if not HAS_XGBOOST:
             return False
 
+        # If specific path provided, try that first
+        if model_path and os.path.exists(model_path):
+            print(f"  ✓ Loading NWS XGBoost from: {model_path}")
+            with open(model_path, 'rb') as f:
+                self.models['nws_xgb'] = pickle.load(f)
+            return True
+
+        # Auto-find most recent model in outputs/ directory
+        if os.path.exists('outputs'):
+            import glob
+            nws_models = glob.glob('outputs/nws_model_*.pkl')
+            if nws_models:
+                # Sort by modification time, get most recent
+                latest_model = max(nws_models, key=os.path.getmtime)
+                print(f"  ✓ Loading NWS XGBoost from: {latest_model}")
+                with open(latest_model, 'rb') as f:
+                    self.models['nws_xgb'] = pickle.load(f)
+                return True
+
+        # Try other common paths
         search_paths = [
-            model_path,
             'nws_xgb_model.pkl',
             'models/nws_xgb_model.pkl',
             'results/nws_xgb/model.pkl',
         ]
 
         for path in search_paths:
-            if path and os.path.exists(path):
+            if os.path.exists(path):
                 print(f"  ✓ Loading NWS XGBoost from: {path}")
                 with open(path, 'rb') as f:
                     self.models['nws_xgb'] = pickle.load(f)
                 return True
 
         print("  ⚠ NWS XGBoost model not found")
+        print("    Run: python train_nws_model.py")
         return False
 
     def load_transformer(self, experiment_dir: str = None) -> bool:
@@ -236,25 +275,43 @@ class PredictionGenerator:
         if not HAS_PYTORCH:
             return False
 
-        # Try to find best experiment
+        # If specific experiment dir provided, try that first
+        if experiment_dir and os.path.exists(experiment_dir):
+            model_path = os.path.join(experiment_dir, 'best_model.pt')
+            if os.path.exists(model_path):
+                print(f"  ✓ Loading Transformer from: {experiment_dir}")
+                self.models['transformer'] = {'path': experiment_dir}
+                return True
+
+        # Auto-find most recent experiment with best_model.pt
+        if os.path.exists('experiments'):
+            import glob
+            experiment_dirs = glob.glob('experiments/[0-9]*')  # Timestamp dirs
+            if experiment_dirs:
+                # Sort by modification time, get most recent
+                for exp_dir in sorted(experiment_dirs, key=os.path.getmtime, reverse=True):
+                    model_path = os.path.join(exp_dir, 'best_model.pt')
+                    if os.path.exists(model_path):
+                        print(f"  ✓ Loading Transformer from: {exp_dir}")
+                        self.models['transformer'] = {'path': exp_dir}
+                        return True
+
+        # Try other common paths
         search_paths = [
-            experiment_dir,
-            'experiments/20251127_233553',  # Best from tuning
             'experiments/best_transformer',
+            'models/transformer',
         ]
 
         for path in search_paths:
-            if path and os.path.exists(path):
+            if os.path.exists(path):
                 model_path = os.path.join(path, 'best_model.pt')
                 if os.path.exists(model_path):
                     print(f"  ✓ Loading Transformer from: {path}")
-                    # Note: Actual loading depends on transformer data prep
-                    # For now, mark as found but will need proper loading
                     self.models['transformer'] = {'path': path}
                     return True
 
         print("  ⚠ Transformer model not found")
-        print("    Run hyperparameter tuning to train transformer")
+        print("    Run: python run_hyperparameter_tuning.py")
         return False
 
     def generate_xgboost_predictions(self, model_name: str, X: pd.DataFrame) -> np.ndarray:
