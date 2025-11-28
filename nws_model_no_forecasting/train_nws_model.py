@@ -4,6 +4,10 @@ Train NWS Time Series Model
 Trains an XGBoost model to predict KDEN daily high temperatures
 using features extracted from morning observations (up to noon).
 
+This model does NOT use weather variables such as (dwpf min/max/mean, sknt mean/max, relh_mean, p0li_sum)
+This model does NOT use forecast data
+This model only uses NWS historical observation data.
+
 Usage:
     python train_nws_model.py
 

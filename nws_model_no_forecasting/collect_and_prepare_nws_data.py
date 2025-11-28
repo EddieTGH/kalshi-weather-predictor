@@ -7,6 +7,9 @@ This script:
 3. Creates features for model training
 4. Generates training-ready dataset
 
+Features/Columns List:
+date,temp_max_so_far,temp_min_morning,temp_mean_morning,temp_std_morning,num_obs_morning,temp_trend,dwpf_mean,dwpf_min,dwpf_max,sknt_mean,sknt_max,relh_mean,p01i_sum,day_of_year,month,day_of_week,day_of_year_sin,day_of_year_cos,month_sin,month_cos,tmax_lag_1d,tmax_lag_2d,tmax_lag_3d,TMAX
+
 Usage:
     python collect_and_prepare_nws_data.py
 
