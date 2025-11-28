@@ -38,7 +38,7 @@ class StackingEnsemble(EnsembleModel):
             min_std: Minimum standard deviation (fallback for uncertainty)
         """
         super().__init__(model_names)
-        self.meta_learner = meta_learner or Ridge(alpha=1.0)
+        self.meta_learner = meta_learner if meta_learner is not None else Ridge(alpha=1.0)
         self.use_original_features = use_original_features
         self.min_std = min_std
         self.residual_std: Optional[float] = None
