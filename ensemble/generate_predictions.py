@@ -323,6 +323,7 @@ class PredictionGenerator:
         if os.path.exists('experiments/all_experiments.csv'):
             try:
                 import glob
+                print(f"  → Found experiments/all_experiments.csv, reading...")
                 results_df = pd.read_csv('experiments/all_experiments.csv')
                 # Find experiment with lowest test_mae
                 best_idx = results_df['test_mae'].idxmin()
@@ -331,6 +332,7 @@ class PredictionGenerator:
                 # Try to find the experiment directory
                 exp_timestamp = best_exp['experiment_id']  # e.g., "20251127_233553"
                 exp_dir = f'experiments/{exp_timestamp}'
+                print(f"  → Checking best experiment: {exp_dir}")
 
                 if os.path.exists(exp_dir):
                     model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
@@ -339,23 +341,36 @@ class PredictionGenerator:
                         print(f"    (Best test MAE: {best_exp['test_mae']:.3f}°F)")
                         self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
                         return True
+                    else:
+                        print(f"  → No .pt files found in {exp_dir}")
+                else:
+                    print(f"  → Experiment directory does not exist: {exp_dir}")
             except Exception as e:
                 print(f"  ⚠ Could not read experiments metadata: {e}")
                 # Fall through to next method
+        else:
+            print(f"  → experiments/all_experiments.csv not found")
 
         # Fallback: Find most recent experiment with any .pt file
         if os.path.exists('experiments'):
             import glob
+            print(f"  → Searching for experiment directories in experiments/...")
             experiment_dirs = glob.glob('experiments/[0-9]*')  # Timestamp dirs
+            print(f"  → Found {len(experiment_dirs)} experiment directories")
             if experiment_dirs:
                 # Sort by modification time, get most recent
                 for exp_dir in sorted(experiment_dirs, key=os.path.getmtime, reverse=True):
+                    print(f"  → Checking: {exp_dir}")
                     model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
                     if model_files:
                         print(f"  ✓ Loading Transformer from: {exp_dir} ({os.path.basename(model_files[0])})")
                         print(f"    (Warning: Using most recent, not necessarily best)")
                         self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
                         return True
+                    else:
+                        print(f"  → No .pt files in {exp_dir}")
+        else:
+            print(f"  → experiments/ directory does not exist")
 
         # Try other common paths
         search_paths = [
