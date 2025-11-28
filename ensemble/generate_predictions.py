@@ -1,0 +1,390 @@
+"""
+Generate Predictions from All Base Models
+
+This script loads trained base models and generates predictions on
+train/validation/test sets for ensemble modeling.
+
+Supports:
+- Enhanced XGBoost (with forecasts + weather variables)
+- Tuned Transformer (temporal model)
+- NWS XGBoost (time series features)
+"""
+
+import pandas as pd
+import numpy as np
+import pickle
+import os
+from pathlib import Path
+from typing import Dict, Tuple
+import warnings
+warnings.filterwarnings('ignore')
+
+# Try to import PyTorch for transformer
+try:
+    import torch
+    from models.transformer_model import WeatherTransformerModel
+    HAS_PYTORCH = True
+except ImportError:
+    HAS_PYTORCH = False
+    print("⚠ PyTorch not available - transformer predictions will be skipped")
+
+# Import XGBoost
+try:
+    import xgboost as xgb
+    HAS_XGBOOST = True
+except ImportError:
+    HAS_XGBOOST = False
+    print("⚠ XGBoost not available - XGBoost predictions will be skipped")
+
+
+class PredictionGenerator:
+    """
+    Generate predictions from all trained base models.
+    """
+
+    def __init__(self, data_dir: str = 'data'):
+        """
+        Initialize prediction generator.
+
+        Args:
+            data_dir: Directory containing training data
+        """
+        self.data_dir = Path(data_dir)
+        self.models: Dict = {}
+        self.predictions: Dict = {}
+
+    def load_data(self) -> Tuple[pd.DataFrame, pd.Series]:
+        """
+        Load training data for predictions.
+
+        Returns:
+            Tuple of (features_df, target_series)
+        """
+        print("\n" + "="*80)
+        print("LOADING DATA")
+        print("="*80)
+
+        # Try to load enhanced training data (best option)
+        enhanced_files = [
+            'enhanced_training_data.csv',
+            'data/enhanced_training_data.csv',
+        ]
+
+        for filepath in enhanced_files:
+            if os.path.exists(filepath):
+                print(f"✓ Loading enhanced training data from: {filepath}")
+                df = pd.read_csv(filepath)
+                print(f"  Shape: {df.shape}")
+                print(f"  Columns: {list(df.columns[:10])}...")
+
+                # Separate features and target
+                if 'tmax' in df.columns:
+                    y = df['tmax']
+                    X = df.drop(columns=['tmax'])
+                elif 'actual_high' in df.columns:
+                    y = df['actual_high']
+                    X = df.drop(columns=['actual_high'])
+                else:
+                    raise ValueError("No target column found (tmax or actual_high)")
+
+                return X, y
+
+        # Fallback: try NWS training data
+        nws_files = [
+            'nws_daily_training_data.csv',
+            'data/nws_daily_training_data.csv',
+        ]
+
+        for filepath in nws_files:
+            if os.path.exists(filepath):
+                print(f"✓ Loading NWS training data from: {filepath}")
+                df = pd.read_csv(filepath)
+                print(f"  Shape: {df.shape}")
+
+                y = df['tmax']
+                X = df.drop(columns=['tmax'])
+                return X, y
+
+        raise FileNotFoundError(
+            "No training data found. Please run data collection scripts first:\n"
+            "  - collect_enhanced_training_data.py (recommended)\n"
+            "  - collect_and_prepare_nws_data.py (fallback)"
+        )
+
+    def create_splits(self, X: pd.DataFrame, y: pd.Series,
+                     train_frac: float = 0.7,
+                     val_frac: float = 0.15,
+                     test_frac: float = 0.15) -> Dict:
+        """
+        Create train/val/test splits (time-based).
+
+        Args:
+            X: Features DataFrame
+            y: Target Series
+            train_frac: Fraction for training
+            val_frac: Fraction for validation
+            test_frac: Fraction for testing
+
+        Returns:
+            Dictionary with splits
+        """
+        print("\n" + "="*80)
+        print("CREATING TRAIN/VAL/TEST SPLITS")
+        print("="*80)
+
+        n = len(X)
+        train_end = int(n * train_frac)
+        val_end = train_end + int(n * val_frac)
+
+        splits = {
+            'X_train': X.iloc[:train_end],
+            'X_val': X.iloc[train_end:val_end],
+            'X_test': X.iloc[val_end:],
+            'y_train': y.iloc[:train_end],
+            'y_val': y.iloc[train_end:val_end],
+            'y_test': y.iloc[val_end:],
+        }
+
+        print(f"✓ Train: {len(splits['X_train'])} samples")
+        print(f"✓ Val:   {len(splits['X_val'])} samples")
+        print(f"✓ Test:  {len(splits['X_test'])} samples")
+
+        return splits
+
+    def load_enhanced_xgboost(self, model_path: str = None) -> bool:
+        """
+        Load Enhanced XGBoost model.
+
+        Args:
+            model_path: Path to saved model file
+
+        Returns:
+            True if loaded successfully
+        """
+        if not HAS_XGBOOST:
+            return False
+
+        # Try common paths
+        search_paths = [
+            model_path,
+            'enhanced_xgb_model.pkl',
+            'models/enhanced_xgb_model.pkl',
+            'results/enhanced_xgb/model.pkl',
+        ]
+
+        for path in search_paths:
+            if path and os.path.exists(path):
+                print(f"  ✓ Loading Enhanced XGBoost from: {path}")
+                with open(path, 'rb') as f:
+                    self.models['enhanced_xgb'] = pickle.load(f)
+                return True
+
+        print("  ⚠ Enhanced XGBoost model not found")
+        return False
+
+    def load_nws_xgboost(self, model_path: str = None) -> bool:
+        """
+        Load NWS XGBoost model.
+
+        Args:
+            model_path: Path to saved model file
+
+        Returns:
+            True if loaded successfully
+        """
+        if not HAS_XGBOOST:
+            return False
+
+        search_paths = [
+            model_path,
+            'nws_xgb_model.pkl',
+            'models/nws_xgb_model.pkl',
+            'results/nws_xgb/model.pkl',
+        ]
+
+        for path in search_paths:
+            if path and os.path.exists(path):
+                print(f"  ✓ Loading NWS XGBoost from: {path}")
+                with open(path, 'rb') as f:
+                    self.models['nws_xgb'] = pickle.load(f)
+                return True
+
+        print("  ⚠ NWS XGBoost model not found")
+        return False
+
+    def load_transformer(self, experiment_dir: str = None) -> bool:
+        """
+        Load tuned Transformer model.
+
+        Args:
+            experiment_dir: Path to experiment directory
+
+        Returns:
+            True if loaded successfully
+        """
+        if not HAS_PYTORCH:
+            return False
+
+        # Try to find best experiment
+        search_paths = [
+            experiment_dir,
+            'experiments/20251127_233553',  # Best from tuning
+            'experiments/best_transformer',
+        ]
+
+        for path in search_paths:
+            if path and os.path.exists(path):
+                model_path = os.path.join(path, 'best_model.pt')
+                if os.path.exists(model_path):
+                    print(f"  ✓ Loading Transformer from: {path}")
+                    # Note: Actual loading depends on transformer data prep
+                    # For now, mark as found but will need proper loading
+                    self.models['transformer'] = {'path': path}
+                    return True
+
+        print("  ⚠ Transformer model not found")
+        print("    Run hyperparameter tuning to train transformer")
+        return False
+
+    def generate_xgboost_predictions(self, model_name: str, X: pd.DataFrame) -> np.ndarray:
+        """
+        Generate predictions from XGBoost model.
+
+        Args:
+            model_name: Model key in self.models
+            X: Features DataFrame
+
+        Returns:
+            Predictions array
+        """
+        model = self.models[model_name]
+
+        # Handle different XGBoost formats
+        if isinstance(model, xgb.Booster):
+            dmatrix = xgb.DMatrix(X)
+            return model.predict(dmatrix)
+        else:
+            # sklearn-style XGBoost
+            return model.predict(X)
+
+    def generate_all_predictions(self, splits: Dict) -> pd.DataFrame:
+        """
+        Generate predictions from all loaded models.
+
+        Args:
+            splits: Dictionary with X_train, X_val, X_test, etc.
+
+        Returns:
+            DataFrame with predictions from all models
+        """
+        print("\n" + "="*80)
+        print("GENERATING PREDICTIONS")
+        print("="*80)
+
+        results = {
+            'split': [],
+            'index': [],
+        }
+
+        # Generate predictions for each split
+        for split_name in ['train', 'val', 'test']:
+            X = splits[f'X_{split_name}']
+            y = splits[f'y_{split_name}']
+
+            print(f"\n{split_name.upper()} SET ({len(X)} samples)")
+            print("-" * 40)
+
+            for model_name in self.models.keys():
+                if model_name in ['enhanced_xgb', 'nws_xgb']:
+                    preds = self.generate_xgboost_predictions(model_name, X)
+                    print(f"  ✓ {model_name}: MAE = {np.mean(np.abs(preds - y.values)):.2f}°F")
+
+                    # Store predictions
+                    if model_name not in results:
+                        results[model_name] = []
+                    results[model_name].extend(preds)
+
+                elif model_name == 'transformer':
+                    # Transformer requires sequence data - skip for now
+                    print(f"  ⚠ {model_name}: Requires sequence data (skipping)")
+
+            # Store metadata
+            results['split'].extend([split_name] * len(X))
+            results['index'].extend(X.index)
+
+        # Also store actuals
+        results['actual'] = np.concatenate([
+            splits['y_train'].values,
+            splits['y_val'].values,
+            splits['y_test'].values,
+        ])
+
+        return pd.DataFrame(results)
+
+    def run(self) -> pd.DataFrame:
+        """
+        Run full prediction generation pipeline.
+
+        Returns:
+            DataFrame with all predictions
+        """
+        print("\n" + "="*80)
+        print("PREDICTION GENERATION PIPELINE")
+        print("="*80)
+
+        # Load data
+        X, y = self.load_data()
+
+        # Create splits
+        splits = self.create_splits(X, y)
+
+        # Load models
+        print("\n" + "="*80)
+        print("LOADING MODELS")
+        print("="*80)
+
+        self.load_enhanced_xgboost()
+        self.load_nws_xgboost()
+        self.load_transformer()
+
+        if not self.models:
+            raise RuntimeError(
+                "No models loaded! Please train models first:\n"
+                "  - train_enhanced_model.py\n"
+                "  - train_nws_model.py\n"
+                "  - run_hyperparameter_tuning.py"
+            )
+
+        print(f"\n✓ Loaded {len(self.models)} models: {list(self.models.keys())}")
+
+        # Generate predictions
+        predictions_df = self.generate_all_predictions(splits)
+
+        # Save predictions
+        output_file = 'ensemble/base_model_predictions.csv'
+        os.makedirs('ensemble', exist_ok=True)
+        predictions_df.to_csv(output_file, index=False)
+        print(f"\n✓ Predictions saved to: {output_file}")
+
+        return predictions_df
+
+
+def main():
+    """Main execution function."""
+    generator = PredictionGenerator()
+    predictions_df = generator.run()
+
+    print("\n" + "="*80)
+    print("SUMMARY")
+    print("="*80)
+    print(f"Total predictions: {len(predictions_df)}")
+    print(f"Models: {[c for c in predictions_df.columns if c not in ['split', 'index', 'actual']]}")
+    print(f"\nPreview:")
+    print(predictions_df.head())
+
+    print("\n✓ Ready for ensemble modeling!")
+    print("  Next: Run ensemble/train_ensemble.py")
+
+
+if __name__ == '__main__':
+    main()
