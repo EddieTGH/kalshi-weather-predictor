@@ -1,0 +1,16 @@
+feature,importance
+forecast_gfs_seamless_high,0.82920426
+forecast_ensemble_high_mean,0.10328959
+forecast_gem_seamless_high,0.026806088
+forecast_icon_seamless_high,0.02389106
+temp_max_so_far,0.0066866647
+month_sin,0.00057647465
+forecast_gfs_seamless_low,0.00050917786
+day_of_year_sin,0.00045237574
+tmax_lag_1d,0.00041797967
+p01i_sum,0.00038486396
+forecast_gfs_seamless_weather_code,0.00038165075
+forecast_gem_seamless_weather_code,0.0003727302
+forecast_ensemble_high_std,0.0003635552
+forecast_icon_seamless_low,0.00036237985
+forecast_icon_seamless_weather_code,0.00036082388

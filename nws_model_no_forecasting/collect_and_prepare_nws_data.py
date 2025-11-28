@@ -21,9 +21,14 @@ import pandas as pd
 import numpy as np
 from datetime import datetime
 import os
+import sys
 
-from iem_api import IEMDataAPI
-from timeseries_features import TimeSeriesFeatureEngineer
+# Add parent directory to path for imports
+parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, parent_dir)
+
+from models.shared.iem_api import IEMDataAPI
+from models.shared.timeseries_features import TimeSeriesFeatureEngineer
 
 
 def main():

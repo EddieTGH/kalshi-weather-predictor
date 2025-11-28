@@ -18,11 +18,16 @@ Output:
 """
 import pandas as pd
 import os
+import sys
 from datetime import datetime
 
-from iem_api import IEMDataAPI
-from timeseries_features import TimeSeriesFeatureEngineer
-from enhanced_forecast_collector import DailyForecastCollector
+# Add parent directory to path for imports
+parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, parent_dir)
+
+from models.shared.iem_api import IEMDataAPI
+from models.shared.timeseries_features import TimeSeriesFeatureEngineer
+from enhanced_model_with_forecasting.enhanced_forecast_collector import DailyForecastCollector
 
 
 def main():
