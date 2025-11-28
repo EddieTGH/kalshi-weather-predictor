@@ -1,8 +1,18 @@
 """
 Train Enhanced NWS Model with Forecasts + Weather Variables
 
+
+This model DOES uses NWS historical observation data (similar to train_nws_model).
+This model ALSO uses weather variables such as (dwpf min/max/mean, sknt mean/max, relh_mean, p0li_sum).
+This model ALSO uses forecast data from OpenMETEO (not NOAA. can use NOAA and others as well).
+
 Usage:
     python train_enhanced_model.py
+
+Output:
+    outputs/enhanced_model_{timestamp}.pkl - Trained XGBoost model
+    outputs/enhanced_importance_{timestamp}.csv - Feature importance rankings
+    outputs/enhanced_predictions_{timestamp}.csv - Test set predictions with errors
 """
 import pandas as pd
 import numpy as np

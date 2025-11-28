@@ -7,6 +7,9 @@ Collects and prepares training data with:
 3. Weather variable features
 4. Historical daily highs
 
+Features/Columns List:
+date,temp_max_so_far,temp_min_morning,temp_mean_morning,temp_std_morning,num_obs_morning,temp_trend,dwpf_mean,dwpf_min,dwpf_max,sknt_mean,sknt_max,relh_mean,p01i_sum,day_of_year,month,day_of_week,day_of_year_sin,day_of_year_cos,month_sin,month_cos,forecast_high,forecast_low,forecast_precip,forecast_wind,tmax_lag_1d,tmax_lag_2d,tmax_lag_3d,TMAX
+
 Usage:
     python collect_enhanced_training_data.py
 

@@ -4,7 +4,8 @@ Enhanced Forecast Data Collector
 Collects daily high temperature forecasts from multiple sources:
 - NOAA Weather.gov API (for historical and current forecasts)
 - OpenMeteo API (free, no auth required)
-
+- CAN ADD MORE SOURCES LATER FOR MORE AGGREGATE ACCURATE FORECASTS
+- Currently enhanced model does not use NOAA Weather.gov data
 Creates a dataset of forecast vs actual temperatures for training.
 """
 import pandas as pd
