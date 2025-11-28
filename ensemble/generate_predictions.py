@@ -14,10 +14,17 @@ import pandas as pd
 import numpy as np
 import pickle
 import os
+import sys
 from pathlib import Path
 from typing import Dict, Tuple
 import warnings
 warnings.filterwarnings('ignore')
+
+# Add parent directory to path for imports
+script_dir = os.path.dirname(os.path.abspath(__file__))
+parent_dir = os.path.dirname(script_dir)
+if parent_dir not in sys.path:
+    sys.path.insert(0, parent_dir)
 
 # Try to import PyTorch for transformer
 try:
@@ -442,7 +449,19 @@ class PredictionGenerator:
             for model_name in self.models.keys():
                 if model_name in ['enhanced_xgb', 'nws_xgb']:
                     preds = self.generate_xgboost_predictions(model_name, X)
-                    print(f"  ✓ {model_name}: MAE = {np.mean(np.abs(preds - y.values)):.2f}°F")
+
+                    # Calculate MAE (handle NaN actuals)
+                    valid_mask = ~np.isnan(y.values)
+                    if valid_mask.sum() > 0:
+                        mae = np.mean(np.abs(preds[valid_mask] - y.values[valid_mask]))
+                        n_valid = valid_mask.sum()
+                        n_total = len(y)
+                        if n_valid < n_total:
+                            print(f"  ✓ {model_name}: MAE = {mae:.2f}°F ({n_valid}/{n_total} valid samples)")
+                        else:
+                            print(f"  ✓ {model_name}: MAE = {mae:.2f}°F")
+                    else:
+                        print(f"  ✓ {model_name}: MAE = nan°F (no valid actuals in this split)")
 
                     # Store predictions
                     if model_name not in results:
