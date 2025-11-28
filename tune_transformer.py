@@ -49,8 +49,16 @@ class ExperimentTracker:
 
         # Load existing configs
         if os.path.exists(self.config_file):
-            with open(self.config_file, 'r') as f:
-                self.configs = json.load(f)
+            try:
+                with open(self.config_file, 'r') as f:
+                    self.configs = json.load(f)
+            except json.JSONDecodeError as e:
+                print(f"⚠ Warning: Corrupted config file, creating backup and starting fresh")
+                # Backup the corrupted file
+                backup_file = self.config_file + '.backup'
+                os.rename(self.config_file, backup_file)
+                print(f"  Backed up to: {backup_file}")
+                self.configs = {}
         else:
             self.configs = {}
 
