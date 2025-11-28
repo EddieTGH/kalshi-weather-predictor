@@ -22,10 +22,17 @@ warnings.filterwarnings('ignore')
 # Try to import PyTorch for transformer
 try:
     import torch
-    from models.transformer_model import WeatherTransformerModel
     HAS_PYTORCH = True
+    try:
+        from models.transformer_model import WeatherTransformerModel
+        HAS_TRANSFORMER_MODEL = True
+    except ImportError as e:
+        HAS_TRANSFORMER_MODEL = False
+        print(f"⚠ Transformer model import failed: {e}")
+        print("  Transformer predictions will be skipped")
 except ImportError:
     HAS_PYTORCH = False
+    HAS_TRANSFORMER_MODEL = False
     print("⚠ PyTorch not available - transformer predictions will be skipped")
 
 # Import XGBoost
@@ -90,6 +97,12 @@ class PredictionGenerator:
                 else:
                     raise ValueError("No target column found (TMAX, tmax, or actual_high)")
 
+                # Drop non-numeric columns (date, timestamps, etc.)
+                non_numeric_cols = X.select_dtypes(include=['object']).columns.tolist()
+                if non_numeric_cols:
+                    print(f"  Dropping non-numeric columns: {non_numeric_cols}")
+                    X = X.drop(columns=non_numeric_cols)
+
                 return X, y
 
         # Fallback: try NWS training data
@@ -113,6 +126,12 @@ class PredictionGenerator:
                     X = df.drop(columns=['tmax'])
                 else:
                     raise ValueError("No target column found in NWS data")
+
+                # Drop non-numeric columns (date, timestamps, etc.)
+                non_numeric_cols = X.select_dtypes(include=['object']).columns.tolist()
+                if non_numeric_cols:
+                    print(f"  Dropping non-numeric columns: {non_numeric_cols}")
+                    X = X.drop(columns=non_numeric_cols)
 
                 return X, y
 
@@ -279,7 +298,7 @@ class PredictionGenerator:
         Returns:
             True if loaded successfully
         """
-        if not HAS_PYTORCH:
+        if not HAS_PYTORCH or not HAS_TRANSFORMER_MODEL:
             return False
 
         # If specific experiment dir provided, try that first
