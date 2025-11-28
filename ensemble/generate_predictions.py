@@ -293,7 +293,31 @@ class PredictionGenerator:
                 self.models['transformer'] = {'path': experiment_dir, 'model_file': model_files[0]}
                 return True
 
-        # Auto-find most recent experiment with any .pt file
+        # Auto-find best experiment using all_experiments.csv metadata
+        if os.path.exists('experiments/all_experiments.csv'):
+            try:
+                import glob
+                results_df = pd.read_csv('experiments/all_experiments.csv')
+                # Find experiment with lowest test_mae
+                best_idx = results_df['test_mae'].idxmin()
+                best_exp = results_df.loc[best_idx]
+
+                # Try to find the experiment directory
+                exp_timestamp = best_exp['experiment_id']  # e.g., "20251127_233553"
+                exp_dir = f'experiments/{exp_timestamp}'
+
+                if os.path.exists(exp_dir):
+                    model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
+                    if model_files:
+                        print(f"  ✓ Loading BEST Transformer from: {exp_dir} ({os.path.basename(model_files[0])})")
+                        print(f"    (Best test MAE: {best_exp['test_mae']:.3f}°F)")
+                        self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
+                        return True
+            except Exception as e:
+                print(f"  ⚠ Could not read experiments metadata: {e}")
+                # Fall through to next method
+
+        # Fallback: Find most recent experiment with any .pt file
         if os.path.exists('experiments'):
             import glob
             experiment_dirs = glob.glob('experiments/[0-9]*')  # Timestamp dirs
@@ -303,6 +327,7 @@ class PredictionGenerator:
                     model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
                     if model_files:
                         print(f"  ✓ Loading Transformer from: {exp_dir} ({os.path.basename(model_files[0])})")
+                        print(f"    (Warning: Using most recent, not necessarily best)")
                         self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
                         return True
 
