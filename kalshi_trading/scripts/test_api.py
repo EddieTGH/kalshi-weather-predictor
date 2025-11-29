@@ -10,6 +10,14 @@ Tests:
 No API credentials required for this test.
 """
 
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports
+script_dir = Path(__file__).parent
+parent_dir = script_dir.parent
+sys.path.insert(0, str(parent_dir))
+
 from data import KalshiAPI
 import pandas as pd
 
