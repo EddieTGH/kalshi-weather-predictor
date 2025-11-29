@@ -555,7 +555,9 @@ class PredictionGenerator:
         # Generate predictions
         print(f"  → Generating predictions...")
         with torch.no_grad():
-            X_tensor = torch.FloatTensor(X_seq)
+            # Transformer expects (seq_len, batch_size, input_dim)
+            # X_seq is (batch_size, seq_len, input_dim), so transpose
+            X_tensor = torch.FloatTensor(X_seq).transpose(0, 1)  # (seq_len, batch, features)
             output = model(X_tensor)
 
             # Handle output shape - model returns (batch_size, 1) or (batch_size,)
