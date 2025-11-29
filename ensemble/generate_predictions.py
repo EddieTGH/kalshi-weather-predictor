@@ -509,7 +509,7 @@ class PredictionGenerator:
         df_daily['date'] = pd.to_datetime(df_daily['date']).dt.date
 
         # Create sequences using TransformerDataPrep
-        from prepare_transformer_data import TransformerDataPrep
+        from temporal_transformer.prepare_transformer_data import TransformerDataPrep
 
         prep = TransformerDataPrep(
             sequence_hours=12,
