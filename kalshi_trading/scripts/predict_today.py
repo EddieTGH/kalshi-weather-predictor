@@ -147,13 +147,17 @@ def prepare_xgboost_features(features_df):
 
     df = features_df.copy()
 
-    # Remove date column (XGBoost doesn't use it)
-    if 'date' in df.columns:
-        df = df.drop(columns=['date'])
+    # Remove columns that XGBoost can't handle
+    cols_to_drop = []
 
-    # Remove target if present
-    if 'TMAX' in df.columns:
-        df = df.drop(columns=['TMAX'])
+    # Drop date/datetime columns
+    for col in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[col]) or col in ['date', 'TMAX']:
+            cols_to_drop.append(col)
+
+    if cols_to_drop:
+        print(f"   Dropping non-numeric columns: {cols_to_drop}")
+        df = df.drop(columns=cols_to_drop)
 
     print(f"   ✓ Prepared {len(df.columns)} features for XGBoost")
 
