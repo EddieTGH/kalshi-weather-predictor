@@ -329,24 +329,50 @@ class PredictionGenerator:
                 best_idx = results_df['test_mae'].idxmin()
                 best_exp = results_df.loc[best_idx]
 
-                # Try to find the experiment directory
-                exp_timestamp = best_exp['experiment_id']  # e.g., "20251127_233553"
-                exp_dir = f'experiments/{exp_timestamp}'
-                print(f"  → Checking best experiment: {exp_dir}")
+                print(f"  → Best experiment: {best_exp.get('experiment_id', 'unknown')}, test MAE: {best_exp['test_mae']:.3f}°F")
 
-                if os.path.exists(exp_dir):
-                    model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
-                    if model_files:
-                        print(f"  ✓ Loading BEST Transformer from: {exp_dir} ({os.path.basename(model_files[0])})")
+                # Check if there's a model file column
+                if 'model_file' in best_exp.index:
+                    model_file = best_exp['model_file']
+                    model_path = f'experiments/{model_file}'
+                    if os.path.exists(model_path):
+                        print(f"  ✓ Loading BEST Transformer from: {model_path}")
                         print(f"    (Best test MAE: {best_exp['test_mae']:.3f}°F)")
-                        self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
+                        self.models['transformer'] = {'path': 'experiments', 'model_file': model_path}
                         return True
+
+                # Fallback: Try experiment_id directory structure
+                exp_timestamp = best_exp.get('experiment_id', '')
+                if exp_timestamp:
+                    exp_dir = f'experiments/{exp_timestamp}'
+                    print(f"  → Checking experiment directory: {exp_dir}")
+
+                    if os.path.exists(exp_dir):
+                        model_files = glob.glob(os.path.join(exp_dir, '*.pt'))
+                        if model_files:
+                            print(f"  ✓ Loading BEST Transformer from: {exp_dir} ({os.path.basename(model_files[0])})")
+                            print(f"    (Best test MAE: {best_exp['test_mae']:.3f}°F)")
+                            self.models['transformer'] = {'path': exp_dir, 'model_file': model_files[0]}
+                            return True
+                        else:
+                            print(f"  → No .pt files found in {exp_dir}")
                     else:
-                        print(f"  → No .pt files found in {exp_dir}")
-                else:
-                    print(f"  → Experiment directory does not exist: {exp_dir}")
+                        print(f"  → Experiment directory does not exist: {exp_dir}")
+                        # Try loading directly from experiments/ with trial number
+                        if 'trial' in best_exp.index:
+                            trial_num = int(best_exp['trial'])
+                            model_path = f'experiments/model_{trial_num}.pt'
+                            print(f"  → Trying direct path: {model_path}")
+                            if os.path.exists(model_path):
+                                print(f"  ✓ Loading BEST Transformer from: {model_path}")
+                                print(f"    (Trial {trial_num}, Best test MAE: {best_exp['test_mae']:.3f}°F)")
+                                self.models['transformer'] = {'path': 'experiments', 'model_file': model_path}
+                                return True
+
             except Exception as e:
                 print(f"  ⚠ Could not read experiments metadata: {e}")
+                import traceback
+                traceback.print_exc()
                 # Fall through to next method
         else:
             print(f"  → experiments/all_experiments.csv not found")
