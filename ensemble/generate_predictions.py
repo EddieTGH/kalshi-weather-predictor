@@ -232,6 +232,19 @@ class PredictionGenerator:
         # Auto-find most recent model in outputs/ directory
         if os.path.exists('outputs'):
             import glob
+
+            # First, check for improved NOAA forecast models (partner's improvements)
+            noaa_models = glob.glob('outputs/enhanced_with_actual_forecasting_*/enhanced_predictions_w_accurate_forecasts_model_*.pkl')
+            if noaa_models:
+                # Sort by modification time, get most recent
+                latest_model = max(noaa_models, key=os.path.getmtime)
+                print(f"  ✓ Loading Enhanced XGBoost (NOAA forecasts) from: {latest_model}")
+                with open(latest_model, 'rb') as f:
+                    saved_data = pickle.load(f)
+                    self.models['enhanced_xgb'] = saved_data['model'] if isinstance(saved_data, dict) else saved_data
+                return True
+
+            # Fallback to older models
             enhanced_models = glob.glob('outputs/enhanced_model_*.pkl')
             if enhanced_models:
                 # Sort by modification time, get most recent
