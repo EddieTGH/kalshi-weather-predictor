@@ -133,12 +133,13 @@ def collect_todays_data(cutoff_hour=None):
     return features_df
 
 
-def prepare_xgboost_features(features_df):
+def prepare_xgboost_features(features_df, model=None):
     """
     Prepare features for XGBoost models.
 
     Args:
         features_df: DataFrame with features from TimeSeriesFeatureEngineer
+        model: XGBoost model to extract expected feature names from
 
     Returns:
         DataFrame with same columns as training data (minus date and target)
@@ -158,6 +159,26 @@ def prepare_xgboost_features(features_df):
     if cols_to_drop:
         print(f"   Dropping non-numeric columns: {cols_to_drop}")
         df = df.drop(columns=cols_to_drop)
+
+    # If model provided, align features to match training data
+    if model is not None and hasattr(model, 'feature_names_in_'):
+        expected_features = model.feature_names_in_
+
+        # Drop extra columns not in training
+        extra_cols = [c for c in df.columns if c not in expected_features]
+        if extra_cols:
+            print(f"   Dropping extra columns not in training: {extra_cols}")
+            df = df.drop(columns=extra_cols)
+
+        # Add missing columns with NaN (shouldn't happen, but just in case)
+        missing_cols = [c for c in expected_features if c not in df.columns]
+        if missing_cols:
+            print(f"   ⚠️  Warning: Missing features (will use 0): {missing_cols}")
+            for col in missing_cols:
+                df[col] = 0
+
+        # Reorder columns to match training data
+        df = df[expected_features]
 
     print(f"   ✓ Prepared {len(df.columns)} features for XGBoost")
 
@@ -396,20 +417,21 @@ def main():
         print("\n❌ Failed to collect today's data")
         return
 
-    # Step 2: Prepare features for XGBoost
-    xgb_features = prepare_xgboost_features(features_df)
-
-    # Step 3: Prepare sequence for Transformer
-    today_date = date.today()
-    transformer_seq = prepare_transformer_sequence(today_date)
-
-    # Step 4: Load models
+    # Step 2: Load models (need to load first to check expected features)
     base_models = load_base_models()
     ensemble = load_ensemble()
 
     if not base_models:
         print("\n❌ No base models found! Train models first.")
         return
+
+    # Step 3: Prepare features for XGBoost (aligned with trained model)
+    enhanced_model = base_models.get('enhanced_xgb')
+    xgb_features = prepare_xgboost_features(features_df, model=enhanced_model)
+
+    # Step 4: Prepare sequence for Transformer
+    today_date = date.today()
+    transformer_seq = prepare_transformer_sequence(today_date)
 
     # Step 5: Make prediction
     result = make_prediction(base_models, ensemble, xgb_features, transformer_seq)
