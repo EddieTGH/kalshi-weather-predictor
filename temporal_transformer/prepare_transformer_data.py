@@ -122,12 +122,20 @@ class TransformerDataPrep:
             if len(day_obs) < self.sequence_hours * 0.5:  # At least 50% coverage
                 continue
 
-            # Get target (daily high)
+            # Get target (daily high) - optional for prediction mode
             daily_row = daily_df[daily_df['date'] == date]
-            if daily_row.empty or pd.isna(daily_row['TMAX'].iloc[0]):
-                continue
+            target = None
 
-            target = daily_row['TMAX'].iloc[0]
+            # Check if TMAX column exists (training mode)
+            if 'TMAX' in daily_df.columns:
+                if daily_row.empty or pd.isna(daily_row['TMAX'].iloc[0]):
+                    continue
+                target = daily_row['TMAX'].iloc[0]
+            else:
+                # Prediction mode - no target needed
+                if daily_row.empty:
+                    continue
+                target = np.nan  # Placeholder for prediction
 
             # Create sequence by sampling observations
             sequence = self._create_sequence_from_obs(day_obs, self.sequence_hours)
