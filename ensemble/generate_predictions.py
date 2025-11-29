@@ -298,7 +298,12 @@ class PredictionGenerator:
         # Auto-find most recent model in outputs/ directory
         if os.path.exists('outputs'):
             import glob
-            nws_models = glob.glob('outputs/nws_model_*.pkl')
+            # Check subdirectories first (new structure)
+            nws_models = glob.glob('outputs/nws_*/nws_model_*.pkl')
+            if not nws_models:
+                # Fallback to old structure
+                nws_models = glob.glob('outputs/nws_model_*.pkl')
+
             if nws_models:
                 # Sort by modification time, get most recent
                 latest_model = max(nws_models, key=os.path.getmtime)
