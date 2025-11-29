@@ -15,7 +15,7 @@ import pickle
 import os
 from pathlib import Path
 
-from kalshi_api import KalshiAPI
+from .kalshi_api import KalshiAPI
 
 
 class HistoricalDataCollector:

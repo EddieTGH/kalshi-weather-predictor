@@ -10,7 +10,7 @@ Tests:
 No API credentials required for this test.
 """
 
-from data.kalshi_api import KalshiAPI
+from data import KalshiAPI
 import pandas as pd
 
 
