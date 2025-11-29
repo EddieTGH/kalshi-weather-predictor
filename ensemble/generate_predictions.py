@@ -556,7 +556,15 @@ class PredictionGenerator:
         print(f"  → Generating predictions...")
         with torch.no_grad():
             X_tensor = torch.FloatTensor(X_seq)
-            predictions = model(X_tensor).squeeze().numpy()
+            output = model(X_tensor)
+
+            # Handle output shape - model returns (batch_size, 1) or (batch_size,)
+            if len(output.shape) > 1:
+                predictions = output.squeeze(-1).numpy()  # Remove last dimension
+            else:
+                predictions = output.numpy()
+
+            print(f"  → Generated {len(predictions)} predictions")
 
         return predictions
 
