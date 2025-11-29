@@ -334,7 +334,7 @@ def load_base_models():
     return models
 
 
-def make_prediction(base_models, ensemble, xgb_features, transformer_seq):
+def make_prediction(base_models, ensemble, features_df, transformer_seq):
     """
     Run base models and combine via ensemble to get (μ, σ).
 
@@ -346,7 +346,7 @@ def make_prediction(base_models, ensemble, xgb_features, transformer_seq):
     Args:
         base_models: Dict with enhanced_xgb, nws_xgb, transformer
         ensemble: WeightedEnsemble model (contains weights only)
-        xgb_features: DataFrame with features for XGBoost models
+        features_df: DataFrame with ALL features (will be filtered per model)
         transformer_seq: Tensor/array with sequence for Transformer
 
     Returns:
@@ -356,14 +356,17 @@ def make_prediction(base_models, ensemble, xgb_features, transformer_seq):
 
     predictions = {}
 
-    # XGBoost models
+    # Enhanced XGBoost - uses full feature set
     if 'enhanced_xgb' in base_models:
-        pred = base_models['enhanced_xgb'].predict(xgb_features)[0]
+        enhanced_features = prepare_xgboost_features(features_df, model=base_models['enhanced_xgb'])
+        pred = base_models['enhanced_xgb'].predict(enhanced_features)[0]
         predictions['enhanced_xgb'] = pred
         print(f"   Enhanced XGBoost: {pred:.1f}°F")
 
+    # NWS XGBoost - uses simpler feature set
     if 'nws_xgb' in base_models:
-        pred = base_models['nws_xgb'].predict(xgb_features)[0]
+        nws_features = prepare_xgboost_features(features_df, model=base_models['nws_xgb'])
+        pred = base_models['nws_xgb'].predict(nws_features)[0]
         predictions['nws_xgb'] = pred
         print(f"   NWS XGBoost:      {pred:.1f}°F")
 
@@ -417,7 +420,7 @@ def main():
         print("\n❌ Failed to collect today's data")
         return
 
-    # Step 2: Load models (need to load first to check expected features)
+    # Step 2: Load models
     base_models = load_base_models()
     ensemble = load_ensemble()
 
@@ -425,16 +428,12 @@ def main():
         print("\n❌ No base models found! Train models first.")
         return
 
-    # Step 3: Prepare features for XGBoost (aligned with trained model)
-    enhanced_model = base_models.get('enhanced_xgb')
-    xgb_features = prepare_xgboost_features(features_df, model=enhanced_model)
-
-    # Step 4: Prepare sequence for Transformer
+    # Step 3: Prepare sequence for Transformer
     today_date = date.today()
     transformer_seq = prepare_transformer_sequence(today_date)
 
-    # Step 5: Make prediction
-    result = make_prediction(base_models, ensemble, xgb_features, transformer_seq)
+    # Step 4: Make prediction (features will be aligned per model inside)
+    result = make_prediction(base_models, ensemble, features_df, transformer_seq)
 
     print("\n" + "=" * 80)
     print("✓ PREDICTION COMPLETE!")
