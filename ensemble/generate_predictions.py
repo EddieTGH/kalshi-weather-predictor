@@ -331,7 +331,19 @@ class PredictionGenerator:
 
                 print(f"  → Best experiment: {best_exp.get('experiment_id', 'unknown')}, test MAE: {best_exp['test_mae']:.3f}°F")
 
-                # Check if there's a model file column
+                # Check if there's a model_path column (contains full path like 'experiments/model_17.pt')
+                if 'model_path' in best_exp.index:
+                    model_path = best_exp['model_path']
+                    print(f"  → Checking model path from CSV: {model_path}")
+                    if os.path.exists(model_path):
+                        print(f"  ✓ Loading BEST Transformer from: {model_path}")
+                        print(f"    (Best test MAE: {best_exp['test_mae']:.3f}°F)")
+                        self.models['transformer'] = {'path': 'experiments', 'model_file': model_path}
+                        return True
+                    else:
+                        print(f"  → Model file does not exist: {model_path}")
+
+                # Also check for model_file column (fallback)
                 if 'model_file' in best_exp.index:
                     model_file = best_exp['model_file']
                     model_path = f'experiments/{model_file}'
