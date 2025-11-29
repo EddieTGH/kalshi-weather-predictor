@@ -525,15 +525,23 @@ class PredictionGenerator:
 
         checkpoint = torch.load(model_file, map_location='cpu')
 
-        # Get model config
+        # Get model config - infer from saved weights if config not available
         config = checkpoint.get('config', {})
         input_dim = checkpoint.get('input_dim', X_seq.shape[2])
+
+        # Infer d_model from saved weights if not in config
+        if 'd_model' not in config and 'model_state_dict' in checkpoint:
+            # d_model can be inferred from input_projection.weight shape
+            d_model = checkpoint['model_state_dict']['input_projection.weight'].shape[0]
+            print(f"  → Inferred d_model={d_model} from checkpoint weights")
+        else:
+            d_model = config.get('d_model', 64)
 
         # Create model
         from models.transformer_model import TemporalTransformer
         model = TemporalTransformer(
             input_dim=input_dim,
-            d_model=config.get('d_model', 64),
+            d_model=d_model,
             nhead=config.get('nhead', 4),
             num_encoder_layers=config.get('num_encoder_layers', 3),
             dim_feedforward=config.get('dim_feedforward', 256),
