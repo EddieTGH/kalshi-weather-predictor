@@ -104,13 +104,19 @@ class PredictionGenerator:
                 else:
                     raise ValueError("No target column found (TMAX, tmax, or actual_high)")
 
-                # Drop non-numeric columns (date, timestamps, etc.)
+                # Save date column if it exists (needed for transformer)
+                dates = None
+                if 'date' in X.columns:
+                    dates = pd.to_datetime(X['date'])
+                    X = X.drop(columns=['date'])
+
+                # Drop other non-numeric columns (timestamps, etc.)
                 non_numeric_cols = X.select_dtypes(include=['object']).columns.tolist()
                 if non_numeric_cols:
                     print(f"  Dropping non-numeric columns: {non_numeric_cols}")
                     X = X.drop(columns=non_numeric_cols)
 
-                return X, y
+                return X, y, dates
 
         # Fallback: try NWS training data
         nws_files = [
@@ -134,13 +140,19 @@ class PredictionGenerator:
                 else:
                     raise ValueError("No target column found in NWS data")
 
-                # Drop non-numeric columns (date, timestamps, etc.)
+                # Save date column if it exists (needed for transformer)
+                dates = None
+                if 'date' in X.columns:
+                    dates = pd.to_datetime(X['date'])
+                    X = X.drop(columns=['date'])
+
+                # Drop other non-numeric columns (timestamps, etc.)
                 non_numeric_cols = X.select_dtypes(include=['object']).columns.tolist()
                 if non_numeric_cols:
                     print(f"  Dropping non-numeric columns: {non_numeric_cols}")
                     X = X.drop(columns=non_numeric_cols)
 
-                return X, y
+                return X, y, dates
 
         raise FileNotFoundError(
             "No training data found. Please run data collection scripts first:\n"
@@ -148,7 +160,7 @@ class PredictionGenerator:
             "  - collect_and_prepare_nws_data.py (fallback)"
         )
 
-    def create_splits(self, X: pd.DataFrame, y: pd.Series,
+    def create_splits(self, X: pd.DataFrame, y: pd.Series, dates: pd.Series = None,
                      train_frac: float = 0.7,
                      val_frac: float = 0.15,
                      test_frac: float = 0.15) -> Dict:
@@ -158,6 +170,7 @@ class PredictionGenerator:
         Args:
             X: Features DataFrame
             y: Target Series
+            dates: Optional dates Series (for transformer)
             train_frac: Fraction for training
             val_frac: Fraction for validation
             test_frac: Fraction for testing
@@ -181,6 +194,12 @@ class PredictionGenerator:
             'y_val': y.iloc[train_end:val_end],
             'y_test': y.iloc[val_end:],
         }
+
+        # Add dates if available (for transformer)
+        if dates is not None:
+            splits['dates_train'] = dates.iloc[:train_end]
+            splits['dates_val'] = dates.iloc[train_end:val_end]
+            splits['dates_test'] = dates.iloc[val_end:]
 
         print(f"✓ Train: {len(splits['X_train'])} samples")
         print(f"✓ Val:   {len(splits['X_val'])} samples")
@@ -429,6 +448,92 @@ class PredictionGenerator:
         print("    Run: python run_hyperparameter_tuning.py")
         return False
 
+    def load_timeseries_data(self) -> pd.DataFrame:
+        """
+        Load time series data for transformer predictions.
+
+        Returns:
+            DataFrame with hourly observations
+        """
+        timeseries_files = [
+            'data/kden_timeseries_3yr.csv',
+            'kden_timeseries_3yr.csv',
+        ]
+
+        for filepath in timeseries_files:
+            if os.path.exists(filepath):
+                print(f"  → Loading timeseries data from: {filepath}")
+                df = pd.read_csv(filepath)
+                df['valid'] = pd.to_datetime(df['valid'])
+                return df
+
+        raise FileNotFoundError("Time series data not found (kden_timeseries_3yr.csv)")
+
+    def generate_transformer_predictions(self, model_info: Dict, dates: pd.Series) -> np.ndarray:
+        """
+        Generate predictions from transformer model using sequences.
+
+        Args:
+            model_info: Dict with 'path' and 'model_file' keys
+            dates: Series of dates to predict for
+
+        Returns:
+            Array of predictions aligned with dates
+        """
+        if not HAS_PYTORCH or not HAS_TRANSFORMER_MODEL:
+            raise RuntimeError("PyTorch or transformer model not available")
+
+        # Load time series data
+        df_ts = self.load_timeseries_data()
+
+        # Load daily data for targets (we just need the date structure)
+        df_daily = pd.DataFrame({'date': dates})
+        df_daily['date'] = pd.to_datetime(df_daily['date']).dt.date
+
+        # Create sequences using TransformerDataPrep
+        from prepare_transformer_data import TransformerDataPrep
+
+        prep = TransformerDataPrep(
+            sequence_hours=12,
+            start_hour=6  # 6 AM to 6 PM
+        )
+
+        print(f"  → Creating sequences for {len(dates)} days...")
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
+
+        # Load transformer model
+        model_file = model_info['model_file']
+        print(f"  → Loading transformer weights from: {model_file}")
+
+        checkpoint = torch.load(model_file, map_location='cpu')
+
+        # Get model config
+        config = checkpoint.get('config', {})
+        input_dim = checkpoint.get('input_dim', X_seq.shape[2])
+
+        # Create model
+        from models.transformer_model import TemporalTransformer
+        model = TemporalTransformer(
+            input_dim=input_dim,
+            d_model=config.get('d_model', 64),
+            nhead=config.get('nhead', 4),
+            num_encoder_layers=config.get('num_encoder_layers', 3),
+            dim_feedforward=config.get('dim_feedforward', 256),
+            dropout=config.get('dropout', 0.1)
+        )
+
+        # Load weights
+        model.load_state_dict(checkpoint['model_state_dict'])
+        model.eval()
+
+        # Generate predictions
+        print(f"  → Generating predictions...")
+        with torch.no_grad():
+            X_tensor = torch.FloatTensor(X_seq)
+            predictions = model(X_tensor).squeeze().numpy()
+
+        return predictions
+
     def generate_xgboost_predictions(self, model_name: str, X: pd.DataFrame) -> np.ndarray:
         """
         Generate predictions from XGBoost model.
@@ -522,8 +627,36 @@ class PredictionGenerator:
                     results[model_name].extend(preds)
 
                 elif model_name == 'transformer':
-                    # Transformer requires sequence data - skip for now
-                    print(f"  ⚠ {model_name}: Requires sequence data (skipping)")
+                    # Transformer uses time-series sequences
+                    if f'dates_{split_name}' in splits:
+                        try:
+                            model_info = self.models[model_name]
+                            dates = splits[f'dates_{split_name}']
+                            preds = self.generate_transformer_predictions(model_info, dates)
+
+                            # Calculate MAE
+                            valid_mask = ~np.isnan(y.values)
+                            if valid_mask.sum() > 0:
+                                mae = np.mean(np.abs(preds[valid_mask] - y.values[valid_mask]))
+                                n_valid = valid_mask.sum()
+                                n_total = len(y)
+                                if n_valid < n_total:
+                                    print(f"  ✓ {model_name}: MAE = {mae:.2f}°F ({n_valid}/{n_total} valid samples)")
+                                else:
+                                    print(f"  ✓ {model_name}: MAE = {mae:.2f}°F")
+                            else:
+                                print(f"  ✓ {model_name}: MAE = nan°F (no valid actuals in this split)")
+
+                            # Store predictions
+                            if model_name not in results:
+                                results[model_name] = []
+                            results[model_name].extend(preds)
+                        except Exception as e:
+                            print(f"  ⚠ {model_name}: Error generating predictions: {e}")
+                            import traceback
+                            traceback.print_exc()
+                    else:
+                        print(f"  ⚠ {model_name}: No dates available, skipping")
 
             # Store metadata
             results['split'].extend([split_name] * len(X))
@@ -550,10 +683,10 @@ class PredictionGenerator:
         print("="*80)
 
         # Load data
-        X, y = self.load_data()
+        X, y, dates = self.load_data()
 
         # Create splits
-        splits = self.create_splits(X, y)
+        splits = self.create_splits(X, y, dates)
 
         # Load models
         print("\n" + "="*80)
