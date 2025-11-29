@@ -32,7 +32,7 @@ class KalshiAPI:
             password: Kalshi account password
             demo: Use demo environment (default True for testing)
         """
-        self.base_url = "https://demo-api.kalshi.co/trade-api/v2" if demo else "https://trading-api.kalshi.com/trade-api/v2"
+        self.base_url = "https://demo-api.kalshi.co/trade-api/v2" if demo else "https://api.elections.kalshi.com/trade-api/v2"
 
         # Get credentials from environment if not provided
         self.email = email or os.getenv('KALSHI_EMAIL')
