@@ -1,6 +1,7 @@
 """
 IEM (Iowa Environmental Mesonet) API Client
 Fetches historical ASOS time series data for KDEN (Denver International Airport)
+Also includes NWS API for recent observations (<28 hours)
 """
 import pandas as pd
 import requests
@@ -8,6 +9,8 @@ from datetime import datetime, timedelta
 from io import StringIO
 from typing import Optional, List
 import time
+import json
+import pytz
 
 
 class IEMDataAPI:
@@ -25,6 +28,8 @@ class IEMDataAPI:
         """
         self.station_id = station_id
         self.base_url = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+        self.oneminute_url = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos1min.py"
+        self.nws_url = f"https://api.weather.gov/stations/{station_id}/observations"
 
     def fetch_observations(
         self,
@@ -127,6 +132,297 @@ class IEMDataAPI:
 
         except requests.exceptions.RequestException as e:
             print(f"✗ Error fetching data: {e}")
+            return None
+
+    def fetch_oneminute_observations(
+        self,
+        start_date: str,
+        end_date: str,
+        sample_interval: str = "5min",
+        timezone: str = "America/Denver"
+    ) -> Optional[pd.DataFrame]:
+        """
+        Fetch 1-minute ASOS observations (with ~24hr delay) at specified sampling interval.
+        This provides complete sub-hourly data unlike the METAR API.
+
+        Args:
+            start_date: Start date in 'YYYY-MM-DD' format
+            end_date: End date in 'YYYY-MM-DD' format
+            sample_interval: Sampling interval (1min, 5min, 10min, 1hour, etc.)
+            timezone: Timezone for timestamps (default: America/Denver for MST/MDT)
+
+        Returns:
+            DataFrame with columns:
+                - valid: Timestamp of observation (datetime)
+                - tmpf: Temperature (°F)
+                - dwpf: Dewpoint (°F)
+                - sknt: Wind speed (knots)
+                - drct: Wind direction (degrees)
+                - And other available variables
+        """
+        # Parse dates
+        start = pd.to_datetime(start_date)
+        end = pd.to_datetime(end_date)
+
+        # Build request parameters (match working curl format exactly)
+        params = [
+            ('station', self.station_id.replace('K', '')),  # 1-min API uses 3-letter code (DEN not KDEN)
+            ('vars', 'tmpf'),
+            ('year1', start.year),
+            ('month1', start.month),
+            ('day1', start.day),
+            ('hour1', 0),
+            ('minute1', 0),
+            ('year2', end.year),
+            ('month2', end.month),
+            ('day2', end.day),
+            ('hour2', 23),
+            ('minute2', 59),
+            ('tz', timezone),
+            ('what', 'download'),
+            ('sample', sample_interval)
+        ]
+
+        # Build URL
+        url = self.oneminute_url + '?' + '&'.join([f'{k}={v}' for k, v in params])
+
+        print(f"Fetching 1-minute ASOS data (sampled at {sample_interval}) from {start_date} to {end_date}...")
+        print(f"  Note: 1-minute data has ~24hr availability delay")
+
+        try:
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+
+            # Parse CSV response
+            df = pd.read_csv(StringIO(response.text))
+
+            if df.empty:
+                print(f"✗ No 1-minute data available for this period")
+                return None
+
+            # Find the timestamp column (varies by timezone parameter)
+            time_col = [col for col in df.columns if 'valid' in col.lower()]
+            if time_col:
+                time_col = time_col[0]
+                df['valid'] = pd.to_datetime(df[time_col])
+                if time_col != 'valid':
+                    df = df.drop(columns=[time_col])
+            else:
+                print(f"✗ Error: No timestamp column found in response")
+                return None
+
+            # Convert numeric columns
+            numeric_cols = ['tmpf', 'dwpf', 'sknt', 'drct', 'relh', 'vsby', 'sped', 'gust_sknt']
+            for col in numeric_cols:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce')
+
+            print(f"✓ Retrieved {len(df)} observations at {sample_interval} intervals")
+
+            return df
+
+        except requests.exceptions.RequestException as e:
+            print(f"✗ Error fetching 1-minute data: {e}")
+            return None
+
+    def fetch_madis_observations(
+        self,
+        start_date: str,
+        end_date: str,
+        timezone: str = "America/Denver"
+    ) -> Optional[pd.DataFrame]:
+        """
+        Fetch MADIS 5-minute observations for recent data (<24 hours old).
+
+        MADIS data transmits temperatures in whole degrees Celsius, which IEM normally
+        stores as missing. This method requests Celsius temperatures and converts them
+        to Fahrenheit to work around this limitation.
+
+        Args:
+            start_date: Start date in 'YYYY-MM-DD' format
+            end_date: End date in 'YYYY-MM-DD' format
+            timezone: Timezone for timestamps (default: America/Denver)
+
+        Returns:
+            DataFrame with 5-minute observations including temperature
+        """
+        # Parse dates
+        start = pd.to_datetime(start_date)
+        end = pd.to_datetime(end_date)
+
+        # Request Celsius temperature instead of Fahrenheit to work around MADIS limitation
+        params = {
+            'station': self.station_id,
+            'data': 'tmpc,dwpc,relh,drct,sknt,alti,p01i,vsby,skyc1,skyc2,skyc3,skyc4,metar',
+            'year1': start.year,
+            'month1': start.month,
+            'day1': start.day,
+            'year2': end.year,
+            'month2': end.month,
+            'day2': end.day,
+            'tz': timezone,
+            'format': 'onlycomma',
+            'latlon': 'no',
+            'missing': 'M',
+            'trace': 'T',
+            'direct': 'no',
+        }
+
+        # Use only report_type=3 for MADIS 5-minute data
+        url = self.base_url + '?' + '&'.join([f'{k}={v}' for k, v in params.items()])
+        url += '&report_type=3'
+
+        print(f"Fetching MADIS 5-minute observations from {start_date} to {end_date}...")
+        print(f"  Requesting Celsius temps to work around MADIS limitation")
+
+        try:
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+
+            # Parse CSV response
+            df = pd.read_csv(StringIO(response.text))
+
+            if df.empty:
+                print(f"✗ No MADIS data available")
+                return None
+
+            # Convert timestamp to datetime
+            df['valid'] = pd.to_datetime(df['valid'])
+
+            # Replace 'M' (missing) and 'T' (trace) with NaN and 0 respectively
+            for col in df.columns:
+                if col != 'valid' and col != 'metar':
+                    df[col] = df[col].replace('M', pd.NA)
+                    df[col] = df[col].replace('T', 0.0)
+
+            # Convert Celsius to Fahrenheit
+            if 'tmpc' in df.columns:
+                df['tmpc'] = pd.to_numeric(df['tmpc'], errors='coerce')
+                df['tmpf'] = df['tmpc'] * 9/5 + 32  # Convert C to F
+                print(f"  ✓ Converted {df['tmpf'].notna().sum()} temperature values from Celsius to Fahrenheit")
+            else:
+                print(f"  ✗ Warning: No temperature data in response")
+                df['tmpf'] = pd.NA
+
+            # Convert dewpoint Celsius to Fahrenheit
+            if 'dwpc' in df.columns:
+                df['dwpc'] = pd.to_numeric(df['dwpc'], errors='coerce')
+                df['dwpf'] = df['dwpc'] * 9/5 + 32
+
+            # Convert other numeric columns
+            numeric_cols = ['relh', 'drct', 'sknt', 'alti', 'p01i', 'vsby']
+            for col in numeric_cols:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce')
+
+            print(f"✓ Retrieved {len(df)} MADIS observations")
+
+            return df
+
+        except requests.exceptions.RequestException as e:
+            print(f"✗ Error fetching MADIS data: {e}")
+            return None
+
+    def fetch_nws_observations(
+        self,
+        limit: int = 400,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None
+    ) -> Optional[pd.DataFrame]:
+        """
+        Fetch recent observations from NWS API.
+
+        NWS provides observations for approximately the last 28 hours with both
+        5-minute intervals and hourly METAR reports.
+
+        Args:
+            limit: Maximum number of observations to retrieve (default: 400)
+            start_time: Optional start time filter
+            end_time: Optional end time filter
+
+        Returns:
+            DataFrame with observations including:
+                - valid: Timestamp (datetime)
+                - tmpf: Temperature (°F)
+                - dwpf: Dewpoint (°F)
+                - sknt: Wind speed (knots)
+                - drct: Wind direction (degrees)
+        """
+        print(f"Fetching NWS observations (last ~28 hours, limit={limit})...")
+
+        try:
+            # Request observations from NWS
+            params = {'limit': limit}
+            response = requests.get(self.nws_url, params=params, timeout=60)
+            response.raise_for_status()
+
+            data = response.json()
+
+            if 'features' not in data or not data['features']:
+                print(f"✗ No NWS observations available")
+                return None
+
+            # Parse observations
+            observations = []
+            for feature in data['features']:
+                props = feature['properties']
+
+                # Extract timestamp
+                timestamp = pd.to_datetime(props['timestamp'])
+
+                # Extract temperature (convert from Celsius to Fahrenheit)
+                temp_c = props.get('temperature', {}).get('value')
+                temp_f = temp_c * 9/5 + 32 if temp_c is not None else None
+
+                # Extract dewpoint (convert from Celsius to Fahrenheit)
+                dwpt_c = props.get('dewpoint', {}).get('value')
+                dwpt_f = dwpt_c * 9/5 + 32 if dwpt_c is not None else None
+
+                # Extract wind speed (convert from km/h to knots)
+                wind_kmh = props.get('windSpeed', {}).get('value')
+                wind_kts = wind_kmh * 0.539957 if wind_kmh is not None else None
+
+                # Extract wind direction
+                wind_dir = props.get('windDirection', {}).get('value')
+
+                # Extract relative humidity
+                relh = props.get('relativeHumidity', {}).get('value')
+
+                observations.append({
+                    'valid': timestamp,
+                    'tmpf': temp_f,
+                    'dwpf': dwpt_f,
+                    'sknt': wind_kts,
+                    'drct': wind_dir,
+                    'relh': relh
+                })
+
+            df = pd.DataFrame(observations)
+
+            # Convert to Denver timezone and make timezone-naive for consistency with other APIs
+            df['valid'] = df['valid'].dt.tz_convert('America/Denver').dt.tz_localize(None)
+
+            # Filter by time range if specified
+            if start_time is not None:
+                df = df[df['valid'] >= start_time]
+            if end_time is not None:
+                df = df[df['valid'] <= end_time]
+
+            # Sort by timestamp
+            df = df.sort_values('valid').reset_index(drop=True)
+
+            print(f"✓ Retrieved {len(df)} NWS observations")
+            if not df.empty:
+                print(f"  Time range: {df['valid'].min()} to {df['valid'].max()}")
+                print(f"  Temperature values: {df['tmpf'].notna().sum()} available")
+
+            return df
+
+        except requests.exceptions.RequestException as e:
+            print(f"✗ Error fetching NWS data: {e}")
+            return None
+        except (KeyError, json.JSONDecodeError) as e:
+            print(f"✗ Error parsing NWS response: {e}")
             return None
 
     def fetch_multi_year(
