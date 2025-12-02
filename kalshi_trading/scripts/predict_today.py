@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+"""
+Make ensemble prediction for today's max temperature.
+
+This script:
+1. Collects latest weather data from IEM
+2. Fetches current forecasts from OpenMeteo
+3. Prepares features for ensemble models
+4. Generates prediction with uncertainty (μ, σ)
+
+To run at any point during the day to predict today's high.
+"""
+
+import sys
+from pathlib import Path
+import pickle
+import pandas as pd
+import numpy as np
+from datetime import datetime, date, timedelta
+
+# Add paths
+repo_root = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(repo_root))
+sys.path.insert(0, str(repo_root / 'ensemble'))
+
+from ensemble.weighted_ensemble import WeightedEnsemble
+from models.shared.iem_api import IEMDataAPI
+from models.shared.timeseries_features import TimeSeriesFeatureEngineer
+from enhanced_model_with_forecasting.enhanced_forecast_collector import DailyForecastCollector
+
+
+def collect_todays_data(cutoff_hour=None):
+    """
+    Collect today's weather data from IEM and forecasts from OpenMeteo.
+
+    Args:
+        cutoff_hour: If specified, only use observations before this hour.
+                    If None, uses current hour.
+
+    Returns:
+        DataFrame with one row containing all features for today
+    """
+    print("📊 Collecting today's weather data...")
+
+    today = date.today()
+
+    # Determine cutoff hour
+    if cutoff_hour is None:
+        cutoff_hour = datetime.now().hour
+
+    print(f"   Using observations up to hour {cutoff_hour}")
+
+    # ================================================================
+    # Step 1: Fetch time-series observations from IEM (today)
+    # ================================================================
+    print("\n   📡 Fetching IEM observations...")
+
+    iem = IEMDataAPI(station_id='KDEN')
+
+    # Get observations from start of day until now
+    start_time = datetime.combine(today, datetime.min.time())
+    end_time = datetime.now()
+
+    df_ts = iem.fetch_observations(
+        start_date=start_time.strftime("%Y-%m-%d"),
+        end_date=end_time.strftime("%Y-%m-%d")
+    )
+
+    if df_ts is None or df_ts.empty:
+        print("   ⚠ Warning: No IEM observations found for today")
+        return None
+
+    print(f"   ✓ Retrieved {len(df_ts)} observations")
+
+    # Prepare time series data
+    df_ts['temp_f_cleaned'] = df_ts['tmpf']
+    df_ts['date'] = df_ts['valid'].dt.date
+
+    # ================================================================
+    # Step 2: Fetch current forecasts from OpenMeteo
+    # ================================================================
+    print("\n   🌤️  Fetching current forecasts...")
+
+    collector = DailyForecastCollector()
+    df_forecast = collector.fetch_current_multi_model_forecast(
+        models=['gfs_seamless', 'icon_seamless', 'gem_seamless'],
+        forecast_days=1
+    )
+
+    if df_forecast is None or df_forecast.empty:
+        print("   ⚠ Warning: No forecast data available")
+        df_forecast = None
+    else:
+        # Extract just today's forecast
+        df_forecast = df_forecast[df_forecast['date'] == today].copy()
+        print(f"   ✓ Retrieved forecasts from {len([c for c in df_forecast.columns if 'forecast' in c and 'high' in c])} models")
+
+    # ================================================================
+    # Step 3: Load historical daily highs for lag features
+    # ================================================================
+    print("\n   📈 Loading historical daily highs for lag features...")
+
+    daily_file = repo_root / 'data' / 'raw_weather_data.csv'
+
+    if daily_file.exists():
+        df_daily = pd.read_csv(daily_file)
+        df_daily['date'] = pd.to_datetime(df_daily['date']).dt.date
+        print(f"   ✓ Loaded {len(df_daily)} historical days")
+    else:
+        print(f"   ⚠ Warning: Daily data not found: {daily_file}")
+        df_daily = None
+
+    # ================================================================
+    # Step 4: Create features using TimeSeriesFeatureEngineer
+    # ================================================================
+    print("\n   🔧 Creating features...")
+
+    fe = TimeSeriesFeatureEngineer(target_column='TMAX')
+
+    features_df = fe.create_all_features(
+        timeseries_df=df_ts,
+        daily_df=df_daily,
+        forecast_df=df_forecast,
+        cutoff_hour=cutoff_hour
+    )
+
+    if features_df.empty:
+        print("   ⚠ Error: No features created")
+        return None
+
+    print(f"   ✓ Created {len(features_df.columns)} features")
+
+    return features_df
+
+
+def prepare_xgboost_features(features_df, model=None):
+    """
+    Prepare features for XGBoost models.
+
+    Args:
+        features_df: DataFrame with features from TimeSeriesFeatureEngineer
+        model: XGBoost model to extract expected feature names from
+
+    Returns:
+        DataFrame with same columns as training data (minus date and target)
+    """
+    print("🔧 Preparing XGBoost features...")
+
+    df = features_df.copy()
+
+    # Remove columns that XGBoost can't handle
+    cols_to_drop = []
+
+    # Drop date/datetime columns
+    for col in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[col]) or col in ['date', 'TMAX']:
+            cols_to_drop.append(col)
+
+    if cols_to_drop:
+        print(f"   Dropping non-numeric columns: {cols_to_drop}")
+        df = df.drop(columns=cols_to_drop)
+
+    # If model provided, align features to match training data
+    if model is not None and hasattr(model, 'feature_names_in_'):
+        expected_features = model.feature_names_in_
+
+        # Drop extra columns not in training
+        extra_cols = [c for c in df.columns if c not in expected_features]
+        if extra_cols:
+            print(f"   Dropping extra columns not in training: {extra_cols}")
+            df = df.drop(columns=extra_cols)
+
+        # Add missing columns with NaN (shouldn't happen, but just in case)
+        missing_cols = [c for c in expected_features if c not in df.columns]
+        if missing_cols:
+            print(f"   ⚠️  Warning: Missing features (will use 0): {missing_cols}")
+            for col in missing_cols:
+                df[col] = 0
+
+        # Reorder columns to match training data
+        df = df[expected_features]
+
+    print(f"   ✓ Prepared {len(df.columns)} features for XGBoost")
+
+    return df
+
+
+def prepare_transformer_sequence(today_date):
+    """
+    Prepare time-series sequence for Transformer.
+
+    Note: Transformer needs historical hourly data to create sequences.
+    For real-time predictions on the current day, we fetch today's observations
+    from IEM and combine with historical data.
+
+    Returns sequence of shape (1, 12, 7) for transformer input.
+    """
+    print("🔧 Preparing Transformer sequence...")
+
+    # Load historical time-series data
+    ts_file = repo_root / 'data' / 'kden_timeseries_3yr.csv'
+
+    if not ts_file.exists():
+        print(f"   ⚠ Time-series data not found: {ts_file}")
+        return None
+
+    df_ts = pd.read_csv(ts_file)
+    df_ts['valid'] = pd.to_datetime(df_ts['valid'])
+
+    # Fetch today's observations and append to historical data
+    iem = IEMDataAPI(station_id='KDEN')
+    start_time = datetime.combine(today_date, datetime.min.time())
+    end_time = datetime.now()
+
+    df_today = iem.fetch_observations(
+        start_date=start_time.strftime("%Y-%m-%d"),
+        end_date=end_time.strftime("%Y-%m-%d")
+    )
+
+    if df_today is not None and not df_today.empty:
+        # Combine with historical data
+        df_ts = pd.concat([df_ts, df_today], ignore_index=True)
+        print(f"   ✓ Added {len(df_today)} observations from today")
+
+    # Create sequence using TransformerDataPrep
+    from temporal_transformer.prepare_transformer_data import TransformerDataPrep
+
+    prep = TransformerDataPrep(sequence_hours=12, start_hour=6)
+
+    # Create daily dataframe with just today's date
+    df_daily = pd.DataFrame({'date': [today_date]})
+
+    try:
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
+
+        if X_seq is None or len(X_seq) == 0:
+            print(f"   ⚠ No sequence created - may need more observations for today")
+            return None
+
+        print(f"   ✓ Created sequence: {X_seq.shape}")
+        return X_seq
+    except Exception as e:
+        print(f"   ⚠ Error creating sequence: {e}")
+        return None
+
+
+def load_ensemble():
+    """
+    Load the ensemble model.
+
+    Note: The ensemble model ONLY contains learned weights for combining
+    base model predictions. It does NOT contain the base models themselves.
+
+    The workflow is:
+    1. Run base models (Enhanced XGB, NWS XGB, Transformer) to get predictions
+    2. Feed those predictions into ensemble
+    3. Ensemble applies learned weights to combine them into (μ, σ)
+    """
+    print("\n📦 Loading ensemble model...")
+
+    ensemble_path = repo_root / 'ensemble' / 'best_ensemble.pkl'
+
+    if not ensemble_path.exists():
+        print(f"   ✗ Ensemble not found: {ensemble_path}")
+        return None
+
+    with open(ensemble_path, 'rb') as f:
+        ensemble = pickle.load(f)
+
+    print(f"   ✓ Loaded ensemble")
+    print(f"   ℹ️  Ensemble contains weights only - needs base model predictions as inputs")
+
+    return ensemble
+
+
+def load_base_models():
+    """
+    Load base models needed for ensemble prediction.
+
+    Returns dict with Enhanced XGBoost, NWS XGBoost, and Transformer models.
+    """
+    print("\n📦 Loading base models...")
+
+    models = {}
+
+    # Load Enhanced XGBoost (NOAA)
+    import glob
+    enhanced_models = glob.glob(str(repo_root / 'outputs' / 'enhanced_*' / '*_model_*.pkl'))
+
+    if enhanced_models:
+        path = enhanced_models[0]
+        print(f"   Loading Enhanced XGBoost: {Path(path).name}")
+        with open(path, 'rb') as f:
+            saved = pickle.load(f)
+            models['enhanced_xgb'] = saved['model'] if isinstance(saved, dict) else saved
+
+    # Load NWS XGBoost
+    nws_models = glob.glob(str(repo_root / 'outputs' / 'nws_*' / 'nws_model_*.pkl'))
+    if nws_models:
+        path = nws_models[0]
+        print(f"   Loading NWS XGBoost: {Path(path).name}")
+        with open(path, 'rb') as f:
+            saved = pickle.load(f)
+            models['nws_xgb'] = saved['model'] if isinstance(saved, dict) else saved
+
+    # Load Transformer
+    transformer_path = repo_root / 'experiments' / 'model_17.pt'
+    if transformer_path.exists():
+        print(f"   Loading Transformer: {transformer_path.name}")
+        import torch
+        from models.transformer_model import TemporalTransformer
+
+        checkpoint = torch.load(transformer_path, map_location='cpu')
+
+        # Infer model architecture from checkpoint
+        d_model = checkpoint['model_state_dict']['input_projection.weight'].shape[0]
+        input_dim = checkpoint.get('input_dim', 7)
+        config = checkpoint.get('config', {})
+
+        model = TemporalTransformer(
+            input_dim=input_dim,
+            d_model=d_model,
+            nhead=config.get('nhead', 4),
+            num_encoder_layers=config.get('num_encoder_layers', 3),
+            dim_feedforward=config.get('dim_feedforward', 256),
+            dropout=config.get('dropout', 0.1)
+        )
+        model.load_state_dict(checkpoint['model_state_dict'])
+        model.eval()
+
+        models['transformer'] = model
+
+    print(f"\n   ✓ Loaded {len(models)} base models")
+    return models
+
+
+def make_prediction(base_models, ensemble, features_df, transformer_seq):
+    """
+    Run base models and combine via ensemble to get (μ, σ).
+
+    Workflow:
+    1. Run each base model to get individual predictions
+    2. Feed predictions into ensemble
+    3. Ensemble combines using learned weights → (μ, σ)
+
+    Args:
+        base_models: Dict with enhanced_xgb, nws_xgb, transformer
+        ensemble: WeightedEnsemble model (contains weights only)
+        features_df: DataFrame with ALL features (will be filtered per model)
+        transformer_seq: Tensor/array with sequence for Transformer
+
+    Returns:
+        dict with mu, sigma, and individual model predictions
+    """
+    print("\n🎯 Generating base model predictions...")
+
+    predictions = {}
+
+    # Enhanced XGBoost - uses full feature set
+    if 'enhanced_xgb' in base_models:
+        enhanced_features = prepare_xgboost_features(features_df, model=base_models['enhanced_xgb'])
+        pred = base_models['enhanced_xgb'].predict(enhanced_features)[0]
+        predictions['enhanced_xgb'] = pred
+        print(f"   Enhanced XGBoost: {pred:.1f}°F")
+
+    # NWS XGBoost - uses simpler feature set
+    if 'nws_xgb' in base_models:
+        nws_features = prepare_xgboost_features(features_df, model=base_models['nws_xgb'])
+        pred = base_models['nws_xgb'].predict(nws_features)[0]
+        predictions['nws_xgb'] = pred
+        print(f"   NWS XGBoost:      {pred:.1f}°F")
+
+    # Transformer
+    if 'transformer' in base_models and transformer_seq is not None:
+        import torch
+        with torch.no_grad():
+            # Transpose to (seq_len, batch, features)
+            X_tensor = torch.FloatTensor(transformer_seq).transpose(0, 1)
+            output = base_models['transformer'](X_tensor)
+            pred = output.squeeze().item()
+            predictions['transformer'] = pred
+            print(f"   Transformer:      {pred:.1f}°F")
+
+    # Ensemble combines base predictions
+    if ensemble is not None and len(predictions) > 0:
+        print("\n🎲 Combining via ensemble...")
+
+        # Create predictions DataFrame
+        pred_df = pd.DataFrame([predictions])
+
+        # Get ensemble prediction with uncertainty
+        mu, sigma = ensemble.predict_dist(pred_df)
+
+        print(f"\n   📊 ENSEMBLE PREDICTION:")
+        print(f"      Mean (μ):     {mu[0]:.1f}°F")
+        print(f"      Std Dev (σ):  {sigma[0]:.1f}°F")
+        print(f"      95% Range:    {mu[0]-2*sigma[0]:.1f}°F - {mu[0]+2*sigma[0]:.1f}°F")
+
+        return {
+            'mu': mu[0],
+            'sigma': sigma[0],
+            'predictions': predictions
+        }
+
+    # If no ensemble, just return base predictions
+    return {'predictions': predictions}
+
+
+def main():
+    print("=" * 80)
+    print("ENSEMBLE PREDICTION FOR TODAY")
+    print("=" * 80)
+    print(f"\nDate: {date.today()}")
+    print(f"Time: {datetime.now().strftime('%H:%M')}\n")
+
+    # Step 1: Collect data
+    features_df = collect_todays_data()
+
+    if features_df is None or features_df.empty:
+        print("\n❌ Failed to collect today's data")
+        return
+
+    # Step 2: Load models
+    base_models = load_base_models()
+    ensemble = load_ensemble()
+
+    if not base_models:
+        print("\n❌ No base models found! Train models first.")
+        return
+
+    # Step 3: Prepare sequence for Transformer
+    today_date = date.today()
+    transformer_seq = prepare_transformer_sequence(today_date)
+
+    # Step 4: Make prediction (features will be aligned per model inside)
+    result = make_prediction(base_models, ensemble, features_df, transformer_seq)
+
+    print("\n" + "=" * 80)
+    print("✓ PREDICTION COMPLETE!")
+    print("=" * 80)
+
+    if 'mu' in result:
+        print(f"\n📈 Use this for Kalshi trading:")
+        print(f"   Ensemble μ = {result['mu']:.1f}°F")
+        print(f"   Ensemble σ = {result['sigma']:.1f}°F")
+        print(f"\n   To evaluate Kalshi markets:")
+        print(f"   • Range market (84-85°F): P = CDF(85, μ, σ) - CDF(84, μ, σ)")
+        print(f"   • Upper tail (≥88°F):     P = 1 - CDF(88, μ, σ)")
+        print(f"   • Lower tail (<84°F):     P = CDF(84, μ, σ)")
+    else:
+        print(f"\n⚠️  No ensemble available - showing base predictions only:")
+        for model, pred in result['predictions'].items():
+            print(f"   {model}: {pred:.1f}°F")
+
+    return result
+
+
+if __name__ == '__main__':
+    main()
