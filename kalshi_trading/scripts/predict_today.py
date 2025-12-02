@@ -189,9 +189,8 @@ def prepare_transformer_sequence(today_date):
     """
     Prepare time-series sequence for Transformer.
 
-    Note: Transformer needs historical hourly data to create sequences.
-    For real-time predictions on the current day, we fetch today's observations
-    from IEM and combine with historical data.
+    Note: Transformer needs 12 hours of observations (6 AM to 6 PM).
+    If running early in the day, we'll use yesterday's observations instead.
 
     Returns sequence of shape (1, 12, 7) for transformer input.
     """
@@ -227,18 +226,32 @@ def prepare_transformer_sequence(today_date):
 
     prep = TransformerDataPrep(sequence_hours=12, start_hour=6)
 
-    # Create daily dataframe with just today's date
+    # Try to create sequence for today first
     df_daily = pd.DataFrame({'date': [today_date]})
 
     try:
         X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
 
-        if X_seq is None or len(X_seq) == 0:
-            print(f"   ⚠ No sequence created - may need more observations for today")
+        if X_seq is not None and len(X_seq) > 0:
+            print(f"   ✓ Created sequence for today: {X_seq.shape}")
+            return X_seq
+
+        # If no sequence created for today, try yesterday
+        print(f"   ⚠ Insufficient data for today (too early in day)")
+        print(f"   ↩️  Using yesterday's observations instead...")
+
+        yesterday = today_date - timedelta(days=1)
+        df_daily_yesterday = pd.DataFrame({'date': [yesterday]})
+
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily_yesterday)
+
+        if X_seq is not None and len(X_seq) > 0:
+            print(f"   ✓ Created sequence using yesterday's data: {X_seq.shape}")
+            return X_seq
+        else:
+            print(f"   ⚠ Could not create sequence for today or yesterday")
             return None
 
-        print(f"   ✓ Created sequence: {X_seq.shape}")
-        return X_seq
     except Exception as e:
         print(f"   ⚠ Error creating sequence: {e}")
         return None
