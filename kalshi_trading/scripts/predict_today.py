@@ -51,23 +51,28 @@ def collect_todays_data(cutoff_hour=None):
     print(f"   Using observations up to hour {cutoff_hour}")
 
     # ================================================================
-    # Step 1: Fetch time-series observations from IEM (today)
+    # Step 1: Fetch time-series observations from NWS (today)
     # ================================================================
-    print("\n   📡 Fetching IEM observations...")
+    print("\n   📡 Fetching NWS observations...")
 
     iem = IEMDataAPI(station_id='KDEN')
 
-    # Get observations from start of day until now
-    start_time = datetime.combine(today, datetime.min.time())
-    end_time = datetime.now()
+    # Try NWS API first (most recent, 5-minute intervals, last ~28 hours)
+    df_ts = iem.fetch_nws_observations(limit=400)
 
-    df_ts = iem.fetch_observations(
-        start_date=start_time.strftime("%Y-%m-%d"),
-        end_date=end_time.strftime("%Y-%m-%d")
-    )
+    # Fallback to standard IEM if NWS fails
+    if df_ts is None or df_ts.empty:
+        print("   ⚠ NWS API unavailable, falling back to IEM archive...")
+        start_time = datetime.combine(today, datetime.min.time())
+        end_time = datetime.now()
+
+        df_ts = iem.fetch_observations(
+            start_date=start_time.strftime("%Y-%m-%d"),
+            end_date=end_time.strftime("%Y-%m-%d")
+        )
 
     if df_ts is None or df_ts.empty:
-        print("   ⚠ Warning: No IEM observations found for today")
+        print("   ⚠ Warning: No observations found for today")
         return None
 
     print(f"   ✓ Retrieved {len(df_ts)} observations")
@@ -208,13 +213,19 @@ def prepare_transformer_sequence(today_date):
 
     # Fetch today's observations and append to historical data
     iem = IEMDataAPI(station_id='KDEN')
-    start_time = datetime.combine(today_date, datetime.min.time())
-    end_time = datetime.now()
 
-    df_today = iem.fetch_observations(
-        start_date=start_time.strftime("%Y-%m-%d"),
-        end_date=end_time.strftime("%Y-%m-%d")
-    )
+    # Try NWS API first (most recent, 5-minute intervals)
+    df_today = iem.fetch_nws_observations(limit=400)
+
+    # Fallback to standard IEM if NWS fails
+    if df_today is None or df_today.empty:
+        start_time = datetime.combine(today_date, datetime.min.time())
+        end_time = datetime.now()
+
+        df_today = iem.fetch_observations(
+            start_date=start_time.strftime("%Y-%m-%d"),
+            end_date=end_time.strftime("%Y-%m-%d")
+        )
 
     if df_today is not None and not df_today.empty:
         # Combine with historical data
