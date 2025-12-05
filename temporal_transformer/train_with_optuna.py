@@ -94,8 +94,9 @@ def load_and_prepare_data():
 
     if df_forecast is None or df_forecast.empty:
         print("  ⚠ Warning: No forecast data available")
-        print("  Training will proceed without forecasts")
+        print("  Training will proceed WITHOUT forecasts (7 features)")
         df_forecast = None
+        use_forecasts = False
     else:
         df_forecast['date'] = pd.to_datetime(df_forecast['date']).dt.date
         print(f"  ✓ Loaded forecasts for {len(df_forecast)} days")
@@ -103,16 +104,22 @@ def load_and_prepare_data():
         # Check available forecast columns
         forecast_cols = [c for c in df_forecast.columns if 'forecast' in c]
         print(f"  Available forecast columns: {len(forecast_cols)}")
+        use_forecasts = True
 
     # ================================================================
     # Step 3: Prepare sequences
     # ================================================================
     print("\n🔧 Preparing transformer sequences...")
 
+    if use_forecasts:
+        print("  Using 9 features (including forecast_high, forecast_low)")
+    else:
+        print("  Using 7 features (NO forecasts - tmpf, dwpf, sknt, relh, p01i, hour_sin, hour_cos)")
+
     prep = TransformerDataPrep(
         sequence_hours=12,
         start_hour=6,
-        include_forecast=True  # Use daily forecasts
+        include_forecast=use_forecasts  # Only include forecasts if available
     )
 
     X, y, metadata = prep.create_sequences(df_ts, df_daily, daily_forecast_df=df_forecast)
