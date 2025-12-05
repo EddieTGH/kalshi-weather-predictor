@@ -196,7 +196,8 @@ def objective(trial):
             dim_feedforward=dim_feedforward,
             dropout=dropout,
             learning_rate=learning_rate,
-            weight_decay=weight_decay
+            weight_decay=weight_decay,
+            device=data['device']  # Use MPS/CUDA/CPU
         )
 
         # Train with early stopping
@@ -254,7 +255,8 @@ def train_best_model(best_params, data):
         dim_feedforward=best_params['dim_feedforward'],
         dropout=best_params['dropout'],
         learning_rate=best_params['learning_rate'],
-        weight_decay=best_params['weight_decay']
+        weight_decay=best_params['weight_decay'],
+        device=data['device']  # Use MPS/CUDA/CPU
     )
 
     print("\n🏋️  Training final model...")
@@ -408,17 +410,27 @@ def main():
     print(f"  Number of trials: {args.n_trials}")
     print(f"  Timeout: {args.timeout if args.timeout else 'None'}")
 
-    # Check for GPU
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    print(f"\n🖥️  Device: {device}")
-    if device == 'cuda':
+    # Check for GPU/MPS
+    if torch.cuda.is_available():
+        device = 'cuda'
+        print(f"\n🖥️  Device: CUDA GPU")
         print(f"  GPU: {torch.cuda.get_device_name(0)}")
+    elif torch.backends.mps.is_available():
+        device = 'mps'
+        print(f"\n🖥️  Device: Apple Silicon GPU (MPS)")
+        print(f"  Metal Performance Shaders acceleration enabled")
+        print(f"  Training will be significantly faster than CPU!")
+    else:
+        device = 'cpu'
+        print(f"\n🖥️  Device: CPU")
+        print(f"  ⚠️  No GPU detected - training will be slower")
 
     # ================================================================
     # Load and prepare data (once)
     # ================================================================
     global GLOBAL_DATA
     GLOBAL_DATA = load_and_prepare_data()
+    GLOBAL_DATA['device'] = device  # Store device for use in trials
 
     # ================================================================
     # Run Optuna optimization
