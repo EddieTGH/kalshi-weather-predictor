@@ -71,6 +71,10 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
     """
     Fetch IEM time series observations for the target date up to cutoff hour.
 
+    Intelligently chooses the best API:
+    - For data >24hrs old: Uses 1-minute API (complete sub-hourly data)
+    - For data <24hrs old: Uses MADIS API with Celsius workaround
+
     Args:
         target_date: Date to fetch observations for
         cutoff_hour: Only fetch observations before this hour
@@ -97,15 +101,53 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
             print(f"  Prediction will use limited observations from this morning")
 
     iem = IEMDataAPI(station_id="KDEN")
-
-    # Fetch observations for the entire day
     date_str = target_date.strftime("%Y-%m-%d")
-    df_obs = iem.fetch_observations(
-        start_date=date_str,
-        end_date=date_str,
-        include_hourly=True,
-        include_5min=True
-    )
+
+    # Determine how old the data is
+    data_age_hours = (datetime.now() - datetime.combine(target_date, datetime.min.time())).total_seconds() / 3600
+
+    # Choose API based on data age
+    if data_age_hours > 28:
+        # Use 1-minute API for historical data (>28 hours old)
+        print(f"\n📊 Using 1-minute API (data is {data_age_hours:.1f} hours old)")
+        df_obs = iem.fetch_oneminute_observations(
+            start_date=date_str,
+            end_date=date_str,
+            sample_interval="5min"
+        )
+    else:
+        # Use NWS API for recent data (<28 hours old) - provides 5-min + hourly
+        print(f"\n📊 Using NWS API (data is {data_age_hours:.1f} hours old)")
+
+        # Set time bounds for the target date
+        start_time = datetime.combine(target_date, datetime.min.time())
+        end_time = datetime.combine(target_date, datetime.min.time().replace(hour=cutoff_hour))
+
+        df_obs = iem.fetch_nws_observations(
+            limit=400,
+            start_time=start_time,
+            end_time=end_time
+        )
+
+        # Also fetch hourly METAR (types 1 and 2) to ensure we don't miss the actual high
+        print(f"\n📊 Supplementing with hourly METAR (types 1 & 2) for completeness")
+        df_metar = iem.fetch_observations(
+            start_date=date_str,
+            end_date=date_str,
+            include_hourly=True,
+            include_5min=True
+        )
+
+        # Combine NWS and METAR data, removing duplicates
+        if df_metar is not None and not df_metar.empty:
+            df_metar = df_metar[df_metar['valid'].dt.hour < cutoff_hour].copy()
+            if df_obs is not None and not df_obs.empty:
+                # Combine and remove duplicates based on timestamp
+                df_obs = pd.concat([df_obs, df_metar], ignore_index=True)
+                df_obs = df_obs.sort_values('valid').drop_duplicates(subset='valid', keep='first').reset_index(drop=True)
+                print(f"  ✓ Combined: {len(df_obs)} total observations after deduplication")
+            else:
+                df_obs = df_metar
 
     if df_obs is None or df_obs.empty:
         print(f"✗ Error: No observations found for {target_date}")
@@ -133,12 +175,26 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
     if available_vars:
         print(f"  Weather variables available: {', '.join(available_vars)}")
 
+    # Export all observations to CSV for verification
+    export_df = df_obs.copy()
+    export_df['date'] = export_df['valid'].dt.date
+    export_df['time'] = export_df['valid'].dt.time
+    export_df['temperature_f'] = export_df['tmpf']
+    export_df['temperature_c'] = (export_df['tmpf'] - 32) * 5/9
+
+    export_cols = ['date', 'time', 'temperature_f', 'temperature_c']
+    export_path = f"observations_{target_date}_before_{cutoff_hour:02d}00.csv"
+    export_df[export_cols].to_csv(export_path, index=False)
+    print(f"\n✓ Exported all {len(export_df)} observations to: {export_path}")
+
     return df_obs
 
 
 def fetch_lag_features(target_date: date_type, num_lags: int = 3) -> Optional[pd.DataFrame]:
     """
     Fetch actual TMAX for previous N days from IEM daily summaries.
+
+    Uses 1-minute API for complete sub-hourly data to accurately calculate daily highs.
 
     Args:
         target_date: Date we're predicting for
@@ -152,24 +208,84 @@ def fetch_lag_features(target_date: date_type, num_lags: int = 3) -> Optional[pd
     print(f"{'='*80}")
 
     # Calculate date range for lags
-    end_date = target_date
+    end_date = target_date - timedelta(days=1)  # Previous day (exclude target date)
     start_date = target_date - timedelta(days=num_lags)
 
     print(f"\nFetching daily highs from {start_date} to {end_date}")
 
     iem = IEMDataAPI(station_id="KDEN")
 
-    # Fetch observations for the lag period
-    df_lag = iem.fetch_observations(
-        start_date=start_date.strftime("%Y-%m-%d"),
-        end_date=end_date.strftime("%Y-%m-%d"),
-        include_hourly=True,
-        include_5min=True
-    )
+    # Determine age of the most recent lag day (yesterday)
+    data_age_hours = (datetime.now() - datetime.combine(end_date, datetime.min.time())).total_seconds() / 3600
 
-    if df_lag is None or df_lag.empty:
+    all_data = []
+
+    # Fetch data for each day in the lag period
+    current_date = start_date
+    while current_date <= end_date:
+        date_str = current_date.strftime("%Y-%m-%d")
+        day_age_hours = (datetime.now() - datetime.combine(current_date, datetime.min.time())).total_seconds() / 3600
+
+        if day_age_hours > 28:
+            # Use 1-minute API for older data
+            print(f"\n📊 {current_date}: Using 1-minute API ({day_age_hours:.1f} hours old)")
+            df_day = iem.fetch_oneminute_observations(
+                start_date=date_str,
+                end_date=date_str,
+                sample_interval="5min"
+            )
+        else:
+            # Use NWS API for recent data + supplement with METAR
+            print(f"\n📊 {current_date}: Using NWS API + METAR ({day_age_hours:.1f} hours old)")
+
+            start_time = datetime.combine(current_date, datetime.min.time())
+            end_time = datetime.combine(current_date, datetime.max.time())
+
+            df_day = iem.fetch_nws_observations(
+                limit=400,
+                start_time=start_time,
+                end_time=end_time
+            )
+
+            # Supplement with METAR types 1 and 2
+            df_metar = iem.fetch_observations(
+                start_date=date_str,
+                end_date=date_str,
+                include_hourly=True,
+                include_5min=True
+            )
+
+            # Combine and deduplicate
+            if df_metar is not None and not df_metar.empty:
+                if df_day is not None and not df_day.empty:
+                    df_day = pd.concat([df_day, df_metar], ignore_index=True)
+                    df_day = df_day.sort_values('valid').drop_duplicates(subset='valid', keep='first').reset_index(drop=True)
+                else:
+                    df_day = df_metar
+
+        if df_day is not None and not df_day.empty:
+            all_data.append(df_day)
+
+        current_date += timedelta(days=1)
+
+    if not all_data:
         print(f"✗ Error: Could not fetch lag data for {start_date} to {end_date}")
         return None
+
+    # Combine all days
+    df_lag = pd.concat(all_data, ignore_index=True)
+
+    # Export all lag period observations to CSV for verification
+    export_lag_df = df_lag.copy()
+    export_lag_df['date'] = export_lag_df['valid'].dt.date
+    export_lag_df['time'] = export_lag_df['valid'].dt.time
+    export_lag_df['temperature_f'] = export_lag_df['tmpf']
+    export_lag_df['temperature_c'] = (export_lag_df['tmpf'] - 32) * 5/9
+
+    export_cols = ['date', 'time', 'temperature_f', 'temperature_c']
+    export_path = f"lag_observations_{start_date}_to_{end_date}.csv"
+    export_lag_df[export_cols].to_csv(export_path, index=False)
+    print(f"\n✓ Exported all {len(export_lag_df)} lag period observations to: {export_path}")
 
     # Calculate daily max temperature
     df_lag['date'] = df_lag['valid'].dt.date
@@ -177,8 +293,25 @@ def fetch_lag_features(target_date: date_type, num_lags: int = 3) -> Optional[pd
     daily_highs.columns = ['date', 'TMAX']
 
     print(f"\n✓ Retrieved daily highs for {len(daily_highs)} days:")
+    print(f"{'Date':<15} {'Daily High (°F)':<20} {'Daily High (°C)':<20}")
+    print(f"{'-'*55}")
     for _, row in daily_highs.iterrows():
-        print(f"  {row['date']}: {row['TMAX']:.1f}°F")
+        temp_c = (row['TMAX'] - 32) * 5/9
+        print(f"{str(row['date']):<15} {row['TMAX']:>6.1f}°F{'':<13} {temp_c:>6.1f}°C")
+
+    # Show how daily high is calculated for each day
+    print(f"\n{'='*80}")
+    print(f"DAILY HIGH CALCULATION DETAILS")
+    print(f"{'='*80}")
+    for date in daily_highs['date'].values:
+        day_data = df_lag[df_lag['date'] == date]
+        max_temp = day_data['tmpf'].max()
+        max_time = day_data.loc[day_data['tmpf'].idxmax(), 'valid']
+        num_obs = len(day_data)
+        print(f"\n{date}:")
+        print(f"  Number of observations: {num_obs}")
+        print(f"  Daily high: {max_temp:.1f}°F at {max_time.strftime('%H:%M:%S')}")
+        print(f"  Temperature range: {day_data['tmpf'].min():.1f}°F to {day_data['tmpf'].max():.1f}°F")
 
     return daily_highs
 
