@@ -72,11 +72,18 @@ def load_and_prepare_data():
     # Use DailyForecastCollector to get historical forecasts
     collector = DailyForecastCollector()
 
-    # Get date range from daily data
-    start_date = df_daily['date'].min()
-    end_date = df_daily['date'].max()
+    # IMPORTANT: OpenMeteo historical API has limits on date range
+    # Use only last 3 years to match timeseries data and API limits
+    from datetime import date as date_type, timedelta
+    end_date = date_type.today()
+    start_date = end_date - timedelta(days=3*365)  # Last 3 years
 
-    print(f"  Fetching forecasts from {start_date} to {end_date}...")
+    # Filter daily data to match forecast date range
+    print(f"  Filtering data to {start_date} to {end_date} (last 3 years)")
+    df_daily = df_daily[(df_daily['date'] >= start_date) & (df_daily['date'] <= end_date)]
+    print(f"  ✓ Using {len(df_daily):,} days for training")
+
+    print(f"\n  Fetching forecasts from {start_date} to {end_date}...")
     print(f"  (This may take a few minutes...)")
 
     df_forecast = collector.fetch_openmeteo_multi_model_forecast(
