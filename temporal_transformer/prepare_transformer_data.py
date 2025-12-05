@@ -26,7 +26,8 @@ class TransformerDataPrep:
         self,
         sequence_hours=12,
         start_hour=0,
-        feature_columns=None
+        feature_columns=None,
+        include_forecast=True
     ):
         """
         Initialize data preparation.
@@ -35,18 +36,29 @@ class TransformerDataPrep:
             sequence_hours: Number of hours to include in each sequence
             start_hour: Starting hour of the day (0 = midnight)
             feature_columns: List of feature columns to use
+            include_forecast: If True, add hourly forecast temps as a feature
         """
         self.sequence_hours = sequence_hours
         self.start_hour = start_hour
-        self.feature_columns = feature_columns or [
+        self.include_forecast = include_forecast
+
+        # Base features
+        base_features = [
             'tmpf', 'dwpf', 'sknt', 'relh', 'p01i',
             'hour_sin', 'hour_cos'
         ]
 
+        # Add forecast if requested (daily high/low as static features)
+        if include_forecast:
+            base_features.extend(['forecast_high', 'forecast_low'])
+
+        self.feature_columns = feature_columns or base_features
+
     def create_sequences(
         self,
         timeseries_df: pd.DataFrame,
-        daily_df: pd.DataFrame
+        daily_df: pd.DataFrame,
+        daily_forecast_df: Optional[pd.DataFrame] = None
     ) -> Tuple[np.ndarray, np.ndarray, pd.DataFrame]:
         """
         Create sequences from time series data.
@@ -56,6 +68,8 @@ class TransformerDataPrep:
                 Required columns: 'valid' (timestamp), feature columns
             daily_df: DataFrame with daily highs
                 Required columns: 'date', 'TMAX'
+            daily_forecast_df: Optional DataFrame with daily forecasts
+                Required columns: 'date', 'forecast_high', 'forecast_low' (or ensemble means)
 
         Returns:
             X: Sequences array (n_samples, seq_len, n_features)
@@ -77,6 +91,63 @@ class TransformerDataPrep:
         if 'hour_sin' not in timeseries_df.columns:
             timeseries_df['hour_sin'] = np.sin(2 * np.pi * timeseries_df['hour'] / 24)
             timeseries_df['hour_cos'] = np.cos(2 * np.pi * timeseries_df['hour'] / 24)
+
+        # Merge daily forecast data if provided
+        if self.include_forecast and daily_forecast_df is not None:
+            print(f"\n  Merging daily forecast data...")
+            daily_forecast_df = daily_forecast_df.copy()
+
+            # Ensure date columns are properly formatted
+            if 'date' in daily_forecast_df.columns:
+                daily_forecast_df['date'] = pd.to_datetime(daily_forecast_df['date']).dt.date
+
+            # Select forecast columns (try ensemble first, fallback to individual models)
+            forecast_cols = []
+            if 'forecast_ensemble_high_mean' in daily_forecast_df.columns:
+                forecast_cols = ['date', 'forecast_ensemble_high_mean', 'forecast_ensemble_low_mean']
+                rename_dict = {
+                    'forecast_ensemble_high_mean': 'forecast_high',
+                    'forecast_ensemble_low_mean': 'forecast_low'
+                }
+            elif 'forecast_high' in daily_forecast_df.columns:
+                forecast_cols = ['date', 'forecast_high', 'forecast_low']
+                rename_dict = {}
+            else:
+                # Use first available model's forecast
+                high_cols = [c for c in daily_forecast_df.columns if '_high' in c]
+                low_cols = [c for c in daily_forecast_df.columns if '_low' in c]
+                if high_cols and low_cols:
+                    forecast_cols = ['date', high_cols[0], low_cols[0]]
+                    rename_dict = {high_cols[0]: 'forecast_high', low_cols[0]: 'forecast_low'}
+                    print(f"  Using {high_cols[0]} and {low_cols[0]} for forecasts")
+
+            if forecast_cols:
+                forecast_subset = daily_forecast_df[forecast_cols].copy()
+                if rename_dict:
+                    forecast_subset = forecast_subset.rename(columns=rename_dict)
+
+                # Merge on date (broadcasts daily forecast to all observations that day)
+                timeseries_df = timeseries_df.merge(
+                    forecast_subset,
+                    on='date',
+                    how='left'
+                )
+
+                # Fill missing values
+                timeseries_df['forecast_high'] = timeseries_df['forecast_high'].fillna(method='ffill').fillna(method='bfill')
+                timeseries_df['forecast_low'] = timeseries_df['forecast_low'].fillna(method='ffill').fillna(method='bfill')
+
+                print(f"  ✓ Added forecast_high and forecast_low features")
+            else:
+                print(f"  ⚠ Warning: No suitable forecast columns found in daily_forecast_df")
+                timeseries_df['forecast_high'] = np.nan
+                timeseries_df['forecast_low'] = np.nan
+
+        elif self.include_forecast:
+            print(f"\n  ⚠ Warning: include_forecast=True but no daily_forecast_df provided")
+            print(f"     Filling forecast features with NaN")
+            timeseries_df['forecast_high'] = np.nan
+            timeseries_df['forecast_low'] = np.nan
 
         # Prepare daily targets
         daily_df = daily_df.copy()

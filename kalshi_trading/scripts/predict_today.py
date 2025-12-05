@@ -51,23 +51,28 @@ def collect_todays_data(cutoff_hour=None):
     print(f"   Using observations up to hour {cutoff_hour}")
 
     # ================================================================
-    # Step 1: Fetch time-series observations from IEM (today)
+    # Step 1: Fetch time-series observations from NWS (today)
     # ================================================================
-    print("\n   📡 Fetching IEM observations...")
+    print("\n   📡 Fetching NWS observations...")
 
     iem = IEMDataAPI(station_id='KDEN')
 
-    # Get observations from start of day until now
-    start_time = datetime.combine(today, datetime.min.time())
-    end_time = datetime.now()
+    # Try NWS API first (most recent, 5-minute intervals, last ~28 hours)
+    df_ts = iem.fetch_nws_observations(limit=400)
 
-    df_ts = iem.fetch_observations(
-        start_date=start_time.strftime("%Y-%m-%d"),
-        end_date=end_time.strftime("%Y-%m-%d")
-    )
+    # Fallback to standard IEM if NWS fails
+    if df_ts is None or df_ts.empty:
+        print("   ⚠ NWS API unavailable, falling back to IEM archive...")
+        start_time = datetime.combine(today, datetime.min.time())
+        end_time = datetime.now()
+
+        df_ts = iem.fetch_observations(
+            start_date=start_time.strftime("%Y-%m-%d"),
+            end_date=end_time.strftime("%Y-%m-%d")
+        )
 
     if df_ts is None or df_ts.empty:
-        print("   ⚠ Warning: No IEM observations found for today")
+        print("   ⚠ Warning: No observations found for today")
         return None
 
     print(f"   ✓ Retrieved {len(df_ts)} observations")
@@ -189,9 +194,8 @@ def prepare_transformer_sequence(today_date):
     """
     Prepare time-series sequence for Transformer.
 
-    Note: Transformer needs historical hourly data to create sequences.
-    For real-time predictions on the current day, we fetch today's observations
-    from IEM and combine with historical data.
+    Note: Transformer needs 12 hours of observations (6 AM to 6 PM).
+    If running early in the day, we'll use yesterday's observations instead.
 
     Returns sequence of shape (1, 12, 7) for transformer input.
     """
@@ -209,13 +213,19 @@ def prepare_transformer_sequence(today_date):
 
     # Fetch today's observations and append to historical data
     iem = IEMDataAPI(station_id='KDEN')
-    start_time = datetime.combine(today_date, datetime.min.time())
-    end_time = datetime.now()
 
-    df_today = iem.fetch_observations(
-        start_date=start_time.strftime("%Y-%m-%d"),
-        end_date=end_time.strftime("%Y-%m-%d")
-    )
+    # Try NWS API first (most recent, 5-minute intervals)
+    df_today = iem.fetch_nws_observations(limit=400)
+
+    # Fallback to standard IEM if NWS fails
+    if df_today is None or df_today.empty:
+        start_time = datetime.combine(today_date, datetime.min.time())
+        end_time = datetime.now()
+
+        df_today = iem.fetch_observations(
+            start_date=start_time.strftime("%Y-%m-%d"),
+            end_date=end_time.strftime("%Y-%m-%d")
+        )
 
     if df_today is not None and not df_today.empty:
         # Combine with historical data
@@ -227,18 +237,32 @@ def prepare_transformer_sequence(today_date):
 
     prep = TransformerDataPrep(sequence_hours=12, start_hour=6)
 
-    # Create daily dataframe with just today's date
+    # Try to create sequence for today first
     df_daily = pd.DataFrame({'date': [today_date]})
 
     try:
         X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
 
-        if X_seq is None or len(X_seq) == 0:
-            print(f"   ⚠ No sequence created - may need more observations for today")
+        if X_seq is not None and len(X_seq) > 0:
+            print(f"   ✓ Created sequence for today: {X_seq.shape}")
+            return X_seq
+
+        # If no sequence created for today, try yesterday
+        print(f"   ⚠ Insufficient data for today (too early in day)")
+        print(f"   ↩️  Using yesterday's observations instead...")
+
+        yesterday = today_date - timedelta(days=1)
+        df_daily_yesterday = pd.DataFrame({'date': [yesterday]})
+
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily_yesterday)
+
+        if X_seq is not None and len(X_seq) > 0:
+            print(f"   ✓ Created sequence using yesterday's data: {X_seq.shape}")
+            return X_seq
+        else:
+            print(f"   ⚠ Could not create sequence for today or yesterday")
             return None
 
-        print(f"   ✓ Created sequence: {X_seq.shape}")
-        return X_seq
     except Exception as e:
         print(f"   ⚠ Error creating sequence: {e}")
         return None
