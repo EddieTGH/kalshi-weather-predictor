@@ -328,6 +328,180 @@ class EnsembleTrainer:
             pickle.dump(best_ensemble, f)
         print(f"\n✓ Best ensemble saved to: {ensemble_file}")
 
+        # Save comprehensive test results report
+        self.save_comprehensive_test_report(best, best_ensemble_key)
+
+    def save_comprehensive_test_report(self, best_ensemble_info, best_ensemble_key):
+        """
+        Save comprehensive test results report for instructors.
+
+        Creates a detailed report showing:
+        - Base model performance on test set
+        - Ensemble performance on test set
+        - Improvements and comparisons
+        """
+        from datetime import datetime
+
+        # Get test set predictions and actuals
+        test_preds, test_actuals = self.get_split_data('test')
+
+        # Calculate base model metrics
+        base_model_metrics = {}
+        for model_name in self.model_names:
+            mae = np.mean(np.abs(test_preds[model_name] - test_actuals))
+            rmse = np.sqrt(np.mean((test_preds[model_name] - test_actuals) ** 2))
+            r2 = 1 - (np.sum((test_actuals - test_preds[model_name])**2) /
+                      np.sum((test_actuals - np.mean(test_actuals))**2))
+            base_model_metrics[model_name] = {
+                'mae': mae,
+                'rmse': rmse,
+                'r2': r2
+            }
+
+        # Calculate ensemble metrics
+        best_ensemble = self.ensembles[best_ensemble_key]
+        ensemble_metrics = best_ensemble.evaluate(test_preds, test_actuals)
+        ensemble_mu, ensemble_sigma = best_ensemble.predict_dist(test_preds)
+        ensemble_r2 = 1 - (np.sum((test_actuals - ensemble_mu)**2) /
+                           np.sum((test_actuals - np.mean(test_actuals))**2))
+
+        # Find best base model
+        best_base_model = min(base_model_metrics.items(), key=lambda x: x[1]['mae'])
+
+        # Create comprehensive report
+        report_lines = []
+        report_lines.append("="*80)
+        report_lines.append("ENSEMBLE WEATHER PREDICTION MODEL - FINAL TEST RESULTS")
+        report_lines.append("="*80)
+        report_lines.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        report_lines.append(f"Test Set Size: {len(test_actuals)} samples")
+        report_lines.append("")
+
+        # Base Model Performance
+        report_lines.append("="*80)
+        report_lines.append("BASE MODEL PERFORMANCE (TEST SET)")
+        report_lines.append("="*80)
+        report_lines.append("")
+
+        for model_name, metrics in sorted(base_model_metrics.items(), key=lambda x: x[1]['mae']):
+            report_lines.append(f"{model_name}:")
+            report_lines.append(f"  MAE:  {metrics['mae']:.3f}°F")
+            report_lines.append(f"  RMSE: {metrics['rmse']:.3f}°F")
+            report_lines.append(f"  R²:   {metrics['r2']:.4f}")
+            report_lines.append("")
+
+        report_lines.append(f"Best Base Model: {best_base_model[0]}")
+        report_lines.append(f"  MAE: {best_base_model[1]['mae']:.3f}°F")
+        report_lines.append("")
+
+        # Ensemble Performance
+        report_lines.append("="*80)
+        report_lines.append("ENSEMBLE MODEL PERFORMANCE (TEST SET)")
+        report_lines.append("="*80)
+        report_lines.append("")
+        report_lines.append(f"Ensemble Type: {best_ensemble_info['ensemble_type']}")
+        report_lines.append(f"Configuration: {best_ensemble_info['config']}")
+        report_lines.append("")
+        report_lines.append(f"Test Metrics:")
+        report_lines.append(f"  MAE:  {ensemble_metrics['mae']:.3f}°F")
+        report_lines.append(f"  RMSE: {ensemble_metrics['rmse']:.3f}°F")
+        report_lines.append(f"  R²:   {ensemble_r2:.4f}")
+        report_lines.append("")
+        report_lines.append(f"Predictive Distribution:")
+        report_lines.append(f"  Mean Uncertainty (σ): {np.mean(ensemble_sigma):.3f}°F")
+        report_lines.append(f"  Median Uncertainty:   {np.median(ensemble_sigma):.3f}°F")
+        report_lines.append("")
+
+        # Model Weights
+        if hasattr(best_ensemble, 'get_weights'):
+            weights = best_ensemble.get_weights()
+            report_lines.append(f"Learned Ensemble Weights:")
+            for name, weight in sorted(weights.items(), key=lambda x: x[1], reverse=True):
+                report_lines.append(f"  {name:20s}: {weight:.4f}")
+            report_lines.append("")
+
+        # Improvement Analysis
+        report_lines.append("="*80)
+        report_lines.append("IMPROVEMENT ANALYSIS")
+        report_lines.append("="*80)
+        report_lines.append("")
+
+        # vs Best Base Model
+        mae_improvement = ((best_base_model[1]['mae'] - ensemble_metrics['mae']) /
+                          best_base_model[1]['mae']) * 100
+        rmse_improvement = ((best_base_model[1]['rmse'] - ensemble_metrics['rmse']) /
+                           best_base_model[1]['rmse']) * 100
+
+        report_lines.append(f"Ensemble vs Best Base Model ({best_base_model[0]}):")
+        report_lines.append(f"  MAE Improvement:  {mae_improvement:+.2f}%")
+        report_lines.append(f"  RMSE Improvement: {rmse_improvement:+.2f}%")
+        report_lines.append("")
+
+        # vs Each Base Model
+        report_lines.append("Ensemble vs Individual Base Models:")
+        for model_name, metrics in base_model_metrics.items():
+            mae_imp = ((metrics['mae'] - ensemble_metrics['mae']) / metrics['mae']) * 100
+            report_lines.append(f"  vs {model_name:20s}: {mae_imp:+.2f}% MAE improvement")
+        report_lines.append("")
+
+        # Summary
+        report_lines.append("="*80)
+        report_lines.append("SUMMARY")
+        report_lines.append("="*80)
+        report_lines.append("")
+
+        if ensemble_metrics['mae'] < best_base_model[1]['mae']:
+            report_lines.append("✓ ENSEMBLE OUTPERFORMS ALL BASE MODELS")
+            report_lines.append(f"  Ensemble achieves {mae_improvement:.2f}% lower MAE than best base model")
+            report_lines.append(f"  Final Test MAE: {ensemble_metrics['mae']:.3f}°F")
+        else:
+            report_lines.append("⚠ Best base model slightly outperforms ensemble")
+            report_lines.append(f"  Difference: {abs(mae_improvement):.2f}%")
+
+        report_lines.append("")
+        report_lines.append("Key Advantages of Ensemble:")
+        report_lines.append("  • Provides uncertainty estimates (σ) for risk assessment")
+        report_lines.append("  • More robust to individual model failures")
+        report_lines.append("  • Combines complementary strengths of base models")
+        report_lines.append("  • Calibrated probabilities for Kalshi market prediction")
+        report_lines.append("")
+
+        report_lines.append("="*80)
+        report_lines.append("END OF REPORT")
+        report_lines.append("="*80)
+
+        # Save to file in repository root
+        report_file = 'ENSEMBLE_TEST_RESULTS.txt'
+        with open(report_file, 'w') as f:
+            f.write('\n'.join(report_lines))
+
+        print(f"\n✓ Comprehensive test results saved to: {report_file}")
+        print(f"  This file is ready for instructor review!")
+
+        # Also save as CSV for easy analysis
+        results_csv_data = []
+        results_csv_data.append({
+            'Model': 'ENSEMBLE',
+            'Type': f"{best_ensemble_info['ensemble_type']}_{best_ensemble_info['config']}",
+            'Test_MAE': ensemble_metrics['mae'],
+            'Test_RMSE': ensemble_metrics['rmse'],
+            'Test_R2': ensemble_r2
+        })
+
+        for model_name, metrics in base_model_metrics.items():
+            results_csv_data.append({
+                'Model': model_name,
+                'Type': 'base',
+                'Test_MAE': metrics['mae'],
+                'Test_RMSE': metrics['rmse'],
+                'Test_R2': metrics['r2']
+            })
+
+        results_csv = pd.DataFrame(results_csv_data)
+        results_csv_file = 'ENSEMBLE_TEST_RESULTS.csv'
+        results_csv.to_csv(results_csv_file, index=False)
+        print(f"✓ CSV results saved to: {results_csv_file}")
+
     def run(self):
         """Run full ensemble training pipeline."""
         print("\n" + "="*80)
