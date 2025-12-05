@@ -2,7 +2,7 @@
 2. Use other weather (accuweather, openmeteo, to help predict NSF weather) (trends amongst different weather sources)
 
 3. Instead of cutoff at 12pm, we can cut off at 2pm (more data and recent observations, high doesnt reach until later)
-4. We can predict the time of day at which the high hits given that we have NWS observations all the way back with IEM dataset.
+4. We can predict the time of day at which the high hits given that we have NWS observations all the way back with IEM dataset. (use the 1 minute data)
 5. Can collect and train on more than just the last 3 years of data...?
 
 5.5 QOL: Check the data fetched from features of predict and make sure they're right.
@@ -59,3 +59,9 @@ Would you like me to update the collection script to
 fetch 5-10 years instead of 3 years? This would give
 you significantly more training data with all the
 forecast features intact.
+
+7. Pass each observation of the last 12 hours of the day and the forecasts for each of those 12 hours of that day and have the model use the learned delta and have it reason whether to lower or raise the predicted high temp (because right now it's very forecast dependent)
+
+8. Integrate the IEM 1 minute dataset in. It's not being used at the moment.
+
+9. A model that pulls weather observation data every hour and adjusts the bets accordingly. so much fluctuation and data the few hours before the high of the day hits so to model the high more accurately given ~3 hours prior data should be easier
