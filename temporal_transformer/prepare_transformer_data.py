@@ -14,7 +14,7 @@ This creates (sequence_length, n_features) arrays from the raw time series.
 import pandas as pd
 import numpy as np
 from datetime import time as datetime_time
-from typing import Tuple, List
+from typing import Tuple, List, Optional
 
 
 class TransformerDataPrep:
