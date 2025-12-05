@@ -413,6 +413,60 @@ class DailyForecastCollector:
             print(f"✗ Current multi-model forecast error: {e}")
             return None
 
+    def fetch_hourly_forecast(
+        self,
+        forecast_days: int = 1
+    ) -> Optional[pd.DataFrame]:
+        """
+        Fetch HOURLY forecasts for use in transformer sequences.
+
+        *** USE THIS FOR TRANSFORMER MODEL ***
+
+        Gets hourly temperature forecasts for the next N days.
+        This allows the transformer to see what temperature is forecasted
+        for each hour in its observation sequence.
+
+        Args:
+            forecast_days: Number of days to forecast (default: 1 for today)
+
+        Returns:
+            DataFrame with columns:
+                - datetime: Timestamp for each hour
+                - forecast_temp: Forecasted temperature (°F)
+
+        Example:
+            collector = DailyForecastCollector()
+            df = collector.fetch_hourly_forecast(forecast_days=1)
+            # Returns 24 rows (one per hour) with hourly temperature forecasts
+        """
+        try:
+            url = "https://api.open-meteo.com/v1/forecast"
+
+            params = {
+                'latitude': self.lat,
+                'longitude': self.lon,
+                'hourly': 'temperature_2m',
+                'forecast_days': forecast_days,
+                'temperature_unit': 'fahrenheit',
+                'timezone': 'America/Denver'
+            }
+
+            response = requests.get(url, params=params, timeout=30)
+            response.raise_for_status()
+            data = response.json()
+
+            # Parse hourly forecasts
+            df = pd.DataFrame({
+                'datetime': pd.to_datetime(data['hourly']['time']),
+                'forecast_temp': data['hourly']['temperature_2m']
+            })
+
+            return df
+
+        except Exception as e:
+            print(f"✗ Hourly forecast error: {e}")
+            return None
+
     def collect_historical_forecasts(
         self,
         start_date: str,

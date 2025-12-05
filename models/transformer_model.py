@@ -169,6 +169,7 @@ class WeatherTransformerModel:
         dim_feedforward=256,
         dropout=0.1,
         learning_rate=0.001,
+        weight_decay=0.0,
         device=None
     ):
         """
@@ -182,9 +183,11 @@ class WeatherTransformerModel:
             dim_feedforward: Feedforward dimension
             dropout: Dropout rate
             learning_rate: Learning rate for optimizer
+            weight_decay: L2 regularization strength (default: 0.0)
             device: Device to run on ('cuda' or 'cpu')
         """
         self.input_dim = input_dim
+        self.weight_decay = weight_decay
 
         # Device selection: CUDA (NVIDIA) > MPS (Apple Silicon) > CPU
         if device:
@@ -206,13 +209,19 @@ class WeatherTransformerModel:
             dropout=dropout
         ).to(self.device)
 
-        # Optimizer and loss
-        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
+        # Optimizer and loss (with L2 regularization via weight_decay)
+        self.optimizer = torch.optim.Adam(
+            self.model.parameters(),
+            lr=learning_rate,
+            weight_decay=weight_decay  # L2 regularization
+        )
         self.criterion = nn.MSELoss()
 
         # Training history
         self.train_losses = []
         self.val_losses = []
+        self.best_val_loss = float('inf')
+        self.best_epoch = 0
 
     def train(
         self,
@@ -222,6 +231,7 @@ class WeatherTransformerModel:
         y_val=None,
         epochs=100,
         batch_size=32,
+        early_stopping_patience=None,
         verbose=True
     ):
         """
@@ -234,6 +244,7 @@ class WeatherTransformerModel:
             y_val: Validation targets (optional)
             epochs: Number of training epochs
             batch_size: Batch size
+            early_stopping_patience: Stop if no improvement for N epochs (None = no early stopping)
             verbose: Print progress
         """
         # Convert to tensors
@@ -246,6 +257,10 @@ class WeatherTransformerModel:
 
         # Training loop
         self.model.train()
+
+        # Early stopping setup
+        epochs_without_improvement = 0
+        best_model_state = None
 
         for epoch in range(epochs):
             # Shuffle training data
@@ -290,10 +305,34 @@ class WeatherTransformerModel:
                     self.val_losses.append(val_loss)
                 self.model.train()
 
-                if verbose and (epoch + 1) % 10 == 0:
-                    print(f"Epoch {epoch+1}/{epochs} - "
-                          f"Train Loss: {avg_train_loss:.4f}, "
-                          f"Val Loss: {val_loss:.4f}")
+                # Early stopping check
+                if val_loss < self.best_val_loss:
+                    self.best_val_loss = val_loss
+                    self.best_epoch = epoch
+                    epochs_without_improvement = 0
+                    # Save best model state
+                    best_model_state = {k: v.cpu().clone() for k, v in self.model.state_dict().items()}
+                    if verbose and (epoch + 1) % 10 == 0:
+                        print(f"Epoch {epoch+1}/{epochs} - "
+                              f"Train Loss: {avg_train_loss:.4f}, "
+                              f"Val Loss: {val_loss:.4f} ✓ (best)")
+                else:
+                    epochs_without_improvement += 1
+                    if verbose and (epoch + 1) % 10 == 0:
+                        print(f"Epoch {epoch+1}/{epochs} - "
+                              f"Train Loss: {avg_train_loss:.4f}, "
+                              f"Val Loss: {val_loss:.4f}")
+
+                # Early stopping
+                if early_stopping_patience is not None and epochs_without_improvement >= early_stopping_patience:
+                    print(f"\n⏹️  Early stopping triggered at epoch {epoch+1}")
+                    print(f"   No improvement for {early_stopping_patience} epochs")
+                    print(f"   Best validation loss: {self.best_val_loss:.4f} (epoch {self.best_epoch+1})")
+                    # Restore best model
+                    if best_model_state is not None:
+                        self.model.load_state_dict(best_model_state)
+                        print(f"   ✓ Restored model from epoch {self.best_epoch+1}")
+                    break
             else:
                 if verbose and (epoch + 1) % 10 == 0:
                     print(f"Epoch {epoch+1}/{epochs} - Train Loss: {avg_train_loss:.4f}")
