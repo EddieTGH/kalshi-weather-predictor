@@ -43,28 +43,30 @@ python train_nws_model.py
 - Model saved to `outputs/nws_<timestamp>/nws_model_<timestamp>.pkl`
 - Test MAE: ~2.65°F (historically)
 
-#### Option C: Transformer (Temporal Model - OPTIONAL)
+#### Option C: Transformer (Temporal Model - REQUIRED FOR FORECASTS)
 
-**Note**: You created an Optuna training script for the transformer, but it's not strictly necessary if you already have a trained transformer in `experiments/`. To check:
+**IMPORTANT**: The existing transformer in `experiments/` was trained WITHOUT forecast features. Since you added daily forecast support (forecast_high, forecast_low), you MUST retrain the transformer to include these features.
 
-```bash
-ls -la experiments/all_experiments.csv
-ls -la experiments/*.pt
-```
+Train the new transformer with forecasts and optimized hyperparameters:
 
-If you want to train a new transformer with forecasts and optimized hyperparameters:
 ```bash
 cd temporal_transformer
 python train_with_optuna.py --n_trials 50
 ```
 
-This will take 30-60 minutes and will:
-- Search 50 different hyperparameter combinations
-- Train with daily forecast features (9 features instead of 7)
-- Use early stopping and L2 regularization
-- Save best model to `outputs/transformer_optuna_<timestamp>/best_transformer.pt`
+**Features:**
+- 🚀 **Apple Silicon GPU acceleration** (MPS) - Will automatically use your Mac's GPU!
+- Searches 50 different hyperparameter combinations using Bayesian optimization
+- Trains with daily forecast features (9 features: tmpf, dwpf, sknt, relh, p01i, hour_sin, hour_cos, **forecast_high**, **forecast_low**)
+- Uses early stopping and L2 regularization
+- Saves best model to `outputs/transformer_optuna_<timestamp>/best_transformer.pt`
 
-**If you skip this**, the ensemble will use the existing transformer from `experiments/`.
+**Expected Duration:**
+- On Apple Silicon (M1/M2/M3): **15-25 minutes** (GPU accelerated)
+- On CPU: **45-90 minutes**
+
+**Why This Matters:**
+The transformer without forecasts predicts consistently low because it's missing critical information. With forecasts, it should improve by ~0.3-0.5°F MAE.
 
 ### Step 2: Generate Base Model Predictions
 
@@ -160,20 +162,27 @@ CSV format with columns:
 
 **Easy to open in Excel/Google Sheets for analysis**
 
-## Quick Start (If Models Already Trained)
+## Quick Start (Recommended Path)
 
-If your partner already trained the base models, you can skip directly to ensemble training:
+Your partner already trained Enhanced XGBoost and NWS XGBoost. You just need to train the transformer with forecasts:
 
 ```bash
-# 1. Generate predictions from existing models
+# 1. Train transformer with forecasts (15-25 min on Mac GPU)
+cd temporal_transformer
+python train_with_optuna.py --n_trials 50
+cd ..
+
+# 2. Generate predictions from all models
 python ensemble/generate_predictions.py
 
-# 2. Train ensemble and generate results
+# 3. Train ensemble and generate results
 python ensemble/train_ensemble.py
 
-# 3. Check results
+# 4. Check results
 cat ENSEMBLE_TEST_RESULTS.txt
 ```
+
+**Total time: ~20-35 minutes on Apple Silicon**
 
 ## Troubleshooting
 
