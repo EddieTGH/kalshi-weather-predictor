@@ -1,0 +1,92 @@
+================================================================================
+TRANSFORMER HYPERPARAMETER TUNING SUMMARY
+================================================================================
+
+Date: 2025-11-28 16:29:39.682636
+Search strategy: random
+Number of trials: 62
+Sequence hours: 12
+
+RESULTS SUMMARY
+--------------------------------------------------------------------------------
+Best Test MAE:    2.294°F
+Mean Test MAE:    6.270°F
+Median Test MAE:  3.839°F
+
+TOP 5 CONFIGURATIONS
+--------------------------------------------------------------------------------
+
+1. Experiment 20251127_233553
+   Test MAE: 2.294°F
+   Configuration:
+     d_model: 32
+     nhead: 8
+     num_encoder_layers: 3
+     dim_feedforward: 256
+     dropout: 0.0
+     learning_rate: 0.0001
+     batch_size: 64
+     epochs: 150
+     final_train_loss: 8.28768257300059
+     final_val_loss: 14.702853202819824
+     error: nan
+
+2. Experiment 20251128_162644
+   Test MAE: 2.390°F
+   Configuration:
+     d_model: 64
+     nhead: 2
+     num_encoder_layers: 3
+     dim_feedforward: 128
+     dropout: 0.0
+     learning_rate: 0.0001
+     batch_size: 16
+     epochs: 100
+     final_train_loss: 7.033251523971558
+     final_val_loss: 15.07262134552002
+     error: nan
+
+3. Experiment 20251127_232314
+   Test MAE: 2.402°F
+   Configuration:
+     d_model: 64
+     nhead: 8
+     num_encoder_layers: 3
+     dim_feedforward: 128
+     dropout: 0.0
+     learning_rate: 0.0001
+     batch_size: 16
+     epochs: 50
+     final_train_loss: 11.00876408815384
+     final_val_loss: 18.707361221313477
+     error: nan
+
+4. Experiment 20251127_232835
+   Test MAE: 2.414°F
+   Configuration:
+     d_model: 128
+     nhead: 4
+     num_encoder_layers: 4
+     dim_feedforward: 512
+     dropout: 0.1
+     learning_rate: 0.0001
+     batch_size: 32
+     epochs: 100
+     final_train_loss: 19.36109705766042
+     final_val_loss: 18.136852264404297
+     error: nan
+
+5. Experiment 20251128_160802
+   Test MAE: 2.501°F
+   Configuration:
+     d_model: 32
+     nhead: 2
+     num_encoder_layers: 2
+     dim_feedforward: 512
+     dropout: 0.0
+     learning_rate: 0.001
+     batch_size: 32
+     epochs: 150
+     final_train_loss: 7.669610838095347
+     final_val_loss: 14.991531372070312
+     error: nan

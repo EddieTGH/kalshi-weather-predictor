@@ -1,0 +1,2 @@
+d_model,nhead,num_encoder_layers,dim_feedforward,dropout,learning_rate,weight_decay,batch_size
+128,4,4,128,0.037556890605382955,0.00011824178633217804,6.292459606173138e-05,64

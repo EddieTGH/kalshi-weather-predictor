@@ -1,0 +1,954 @@
+→ Validation MAE: 1.522°F
+[I 2025-12-05 18:33:37,429] Trial 14 finished with value: 1.5215610162711437 and parameters: {'d_model': 128, 'nhead': 2, 'num_encoder_layers': 3, 'dim_feedforward': 256, 'dropout': 0.12416617945163953, 'learning_rate': 0.0007164239496395208, 'weight_decay': 4.803774568938135e-06, 'batch_size': 64}. Best is trial 3 with value: 1.086160965907721.
+Best trial: 3. Best value: 1.08616:  30%|█████████████████████████████████████████                                                                                                | 15/50 [06:15<11:52, 20.35s/it]
+============================================================
+Trial 15
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 3
+  dim_feedforward:    512
+  dropout:            0.049
+  learning_rate:      0.000286
+  weight_decay:       0.000025
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 43
+   No improvement for 15 epochs
+   Best validation loss: 2.0680 (epoch 28)
+   ✓ Restored model from epoch 28
+
+✓ Training complete! Final train loss: 10.1058
+  Final validation loss: 5.2696
+  → Validation MAE: 1.064°F
+[I 2025-12-05 18:33:56,721] Trial 15 finished with value: 1.0641600879622095 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 3, 'dim_feedforward': 512, 'dropout': 0.048978472013390555, 'learning_rate': 0.0002858241808010129, 'weight_decay': 2.469444334220926e-05, 'batch_size': 32}. Best is trial 15 with value: 1.0641600879622095.
+Best trial: 15. Best value: 1.06416:  32%|███████████████████████████████████████████▌                                                                                            | 16/50 [06:34<11:20, 20.03s/it]
+============================================================
+Trial 16
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 3
+  dim_feedforward:    128
+  dropout:            0.042
+  learning_rate:      0.001281
+  weight_decay:       0.000033
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 49
+   No improvement for 15 epochs
+   Best validation loss: 2.1016 (epoch 34)
+   ✓ Restored model from epoch 34
+
+✓ Training complete! Final train loss: 10.4149
+  Final validation loss: 3.6348
+  → Validation MAE: 1.115°F
+[I 2025-12-05 18:34:18,163] Trial 16 finished with value: 1.1152977619642093 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 3, 'dim_feedforward': 128, 'dropout': 0.04247527249570539, 'learning_rate': 0.001281457807147948, 'weight_decay': 3.312287692036128e-05, 'batch_size': 32}. Best is trial 15 with value: 1.0641600879622095.
+Best trial: 15. Best value: 1.06416:  34%|██████████████████████████████████████████████▏                                                                                         | 17/50 [06:56<11:14, 20.45s/it]
+============================================================
+Trial 17
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.000
+  learning_rate:      0.000365
+  weight_decay:       0.000017
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 83
+   No improvement for 15 epochs
+   Best validation loss: 1.4708 (epoch 68)
+   ✓ Restored model from epoch 68
+
+✓ Training complete! Final train loss: 4.0627
+  Final validation loss: 4.0355
+  → Validation MAE: 0.903°F
+[I 2025-12-05 18:34:46,167] Trial 17 finished with value: 0.9029441998328691 and parameters: {'d_model': 128, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.00028507730649110496, 'learning_rate': 0.0003654504652863497, 'weight_decay': 1.7187576259657302e-05, 'batch_size': 32}. Best is trial 17 with value: 0.9029441998328691.
+Best trial: 17. Best value: 0.902944:  36%|████████████████████████████████████████████████▌                                                                                      | 18/50 [07:24<12:07, 22.72s/it]
+============================================================
+Trial 18
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    512
+  dropout:            0.242
+  learning_rate:      0.000213
+  weight_decay:       0.000038
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 47
+   No improvement for 15 epochs
+   Best validation loss: 3.7802 (epoch 32)
+   ✓ Restored model from epoch 32
+
+✓ Training complete! Final train loss: 31.2290
+  Final validation loss: 4.0692
+  → Validation MAE: 1.502°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:35:02,611] Trial 18 pruned.                                                                                                                                                                      
+Best trial: 17. Best value: 0.902944:  38%|███████████████████████████████████████████████████▎                                                                                   | 19/50 [07:40<10:45, 20.84s/it]
+============================================================
+Trial 19
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.054
+  learning_rate:      0.000450
+  weight_decay:       0.000091
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 71
+   No improvement for 15 epochs
+   Best validation loss: 2.0276 (epoch 56)
+   ✓ Restored model from epoch 56
+
+✓ Training complete! Final train loss: 8.5637
+  Final validation loss: 2.3919
+  → Validation MAE: 1.041°F
+[I 2025-12-05 18:35:25,900] Trial 19 finished with value: 1.041314360536175 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.05438722541750146, 'learning_rate': 0.0004504860932767019, 'weight_decay': 9.091886550549113e-05, 'batch_size': 32}. Best is trial 17 with value: 0.9029441998328691.
+Best trial: 17. Best value: 0.902944:  40%|██████████████████████████████████████████████████████                                                                                 | 20/50 [08:04<10:47, 21.57s/it]
+============================================================
+Trial 20
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.145
+  learning_rate:      0.001629
+  weight_decay:       0.000090
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 27
+   No improvement for 15 epochs
+   Best validation loss: 7.9665 (epoch 12)
+   ✓ Restored model from epoch 12
+
+✓ Training complete! Final train loss: 32.0523
+  Final validation loss: 10.5587
+  → Validation MAE: 2.245°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:35:35,264] Trial 20 pruned.                                                                                                                                                                      
+Best trial: 17. Best value: 0.902944:  42%|████████████████████████████████████████████████████████▋                                                                              | 21/50 [08:13<08:39, 17.91s/it]
+============================================================
+Trial 21
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.045
+  learning_rate:      0.000395
+  weight_decay:       0.000021
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 53
+   No improvement for 15 epochs
+   Best validation loss: 2.5917 (epoch 38)
+   ✓ Restored model from epoch 38
+
+✓ Training complete! Final train loss: 9.3010
+  Final validation loss: 3.1413
+  → Validation MAE: 1.206°F
+[I 2025-12-05 18:35:52,795] Trial 21 finished with value: 1.2063732941945393 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.045298179880516154, 'learning_rate': 0.00039525393470853765, 'weight_decay': 2.1446070923248473e-05, 'batch_size': 32}. Best is trial 17 with value: 0.9029441998328691.
+Best trial: 17. Best value: 0.902944:  44%|███████████████████████████████████████████████████████████▍                                                                           | 22/50 [08:30<08:18, 17.80s/it]
+============================================================
+Trial 22
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.070
+  learning_rate:      0.000732
+  weight_decay:       0.000010
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 97
+   No improvement for 15 epochs
+   Best validation loss: 1.3543 (epoch 82)
+   ✓ Restored model from epoch 82
+
+✓ Training complete! Final train loss: 10.4373
+  Final validation loss: 2.9463
+  → Validation MAE: 0.887°F
+[I 2025-12-05 18:36:24,287] Trial 22 finished with value: 0.8870877218835148 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.07030941484365504, 'learning_rate': 0.000731827448479248, 'weight_decay': 1.0255744290714334e-05, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  46%|██████████████████████████████████████████████████████████████                                                                         | 23/50 [09:02<09:51, 21.91s/it]
+============================================================
+Trial 23
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.026
+  learning_rate:      0.000615
+  weight_decay:       0.000008
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 42
+   No improvement for 15 epochs
+   Best validation loss: 1.9661 (epoch 27)
+   ✓ Restored model from epoch 27
+
+✓ Training complete! Final train loss: 8.0018
+  Final validation loss: 5.6059
+  → Validation MAE: 1.045°F
+[I 2025-12-05 18:36:38,278] Trial 23 finished with value: 1.0445550694877719 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.02627935955075509, 'learning_rate': 0.0006150772905822338, 'weight_decay': 8.082493120983964e-06, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  48%|████████████████████████████████████████████████████████████████▊                                                                      | 24/50 [09:16<08:27, 19.53s/it]
+============================================================
+Trial 24
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.064
+  learning_rate:      0.000850
+  weight_decay:       0.000009
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 43
+   No improvement for 15 epochs
+   Best validation loss: 2.4341 (epoch 28)
+   ✓ Restored model from epoch 28
+
+✓ Training complete! Final train loss: 11.7985
+  Final validation loss: 5.2688
+  → Validation MAE: 1.198°F
+[I 2025-12-05 18:36:52,685] Trial 24 finished with value: 1.1983671055899725 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.06433358845020769, 'learning_rate': 0.0008497675444280998, 'weight_decay': 9.344782002754634e-06, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  50%|███████████████████████████████████████████████████████████████████▌                                                                   | 25/50 [09:30<07:29, 17.99s/it]
+============================================================
+Trial 25
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.003
+  learning_rate:      0.001854
+  weight_decay:       0.000052
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 54
+   No improvement for 15 epochs
+   Best validation loss: 2.7245 (epoch 39)
+   ✓ Restored model from epoch 39
+
+✓ Training complete! Final train loss: 4.6907
+  Final validation loss: 3.0191
+  → Validation MAE: 1.219°F
+[I 2025-12-05 18:37:26,975] Trial 25 finished with value: 1.219094494242727 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.003075687524643912, 'learning_rate': 0.0018536425291146724, 'weight_decay': 5.184894786203419e-05, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  52%|██████████████████████████████████████████████████████████████████████▏                                                                | 26/50 [10:05<09:09, 22.88s/it]
+============================================================
+Trial 26
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.072
+  learning_rate:      0.000405
+  weight_decay:       0.000003
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 50
+   No improvement for 15 epochs
+   Best validation loss: 2.1786 (epoch 35)
+   ✓ Restored model from epoch 35
+
+✓ Training complete! Final train loss: 12.5427
+  Final validation loss: 4.0893
+  → Validation MAE: 1.120°F
+[I 2025-12-05 18:37:43,133] Trial 26 finished with value: 1.1196197977772466 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.07204512636122731, 'learning_rate': 0.00040502959639683405, 'weight_decay': 2.668793745300786e-06, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  54%|████████████████████████████████████████████████████████████████████████▉                                                              | 27/50 [10:21<07:59, 20.86s/it]
+============================================================
+Trial 27
+============================================================
+  d_model:            32
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.101
+  learning_rate:      0.000178
+  weight_decay:       0.000114
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 86
+   No improvement for 15 epochs
+   Best validation loss: 1.9310 (epoch 71)
+   ✓ Restored model from epoch 71
+
+✓ Training complete! Final train loss: 14.6649
+  Final validation loss: 3.1605
+  → Validation MAE: 1.010°F
+[I 2025-12-05 18:38:10,937] Trial 27 finished with value: 1.0101007017088526 and parameters: {'d_model': 32, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.10058174944497492, 'learning_rate': 0.0001775005849042869, 'weight_decay': 0.0001143674958496824, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  56%|███████████████████████████████████████████████████████████████████████████▌                                                           | 28/50 [10:49<08:24, 22.95s/it]
+============================================================
+Trial 28
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.148
+  learning_rate:      0.000154
+  weight_decay:       0.000677
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 95
+   No improvement for 15 epochs
+   Best validation loss: 1.8887 (epoch 80)
+   ✓ Restored model from epoch 80
+
+✓ Training complete! Final train loss: 17.6084
+  Final validation loss: 1.9113
+  → Validation MAE: 1.032°F
+[I 2025-12-05 18:38:42,432] Trial 28 finished with value: 1.032206944477411 and parameters: {'d_model': 64, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.14790895214860575, 'learning_rate': 0.0001537284055977623, 'weight_decay': 0.0006772937259077692, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  58%|██████████████████████████████████████████████████████████████████████████████▎                                                        | 29/50 [11:20<08:55, 25.51s/it]
+============================================================
+Trial 29
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.125
+  learning_rate:      0.000202
+  weight_decay:       0.000446
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 71
+   No improvement for 15 epochs
+   Best validation loss: 1.8834 (epoch 56)
+   ✓ Restored model from epoch 56
+
+✓ Training complete! Final train loss: 14.4198
+  Final validation loss: 2.3853
+  → Validation MAE: 1.036°F
+[I 2025-12-05 18:39:28,181] Trial 29 finished with value: 1.0355780212967485 and parameters: {'d_model': 128, 'nhead': 8, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.12484501777826493, 'learning_rate': 0.00020200631991397822, 'weight_decay': 0.00044645384770390005, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  60%|█████████████████████████████████████████████████████████████████████████████████                                                      | 30/50 [12:06<10:31, 31.58s/it]
+============================================================
+Trial 30
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.091
+  learning_rate:      0.000692
+  weight_decay:       0.000186
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 60
+   No improvement for 15 epochs
+   Best validation loss: 2.2050 (epoch 45)
+   ✓ Restored model from epoch 45
+
+✓ Training complete! Final train loss: 16.3931
+  Final validation loss: 17.3648
+  → Validation MAE: 1.109°F
+[I 2025-12-05 18:39:47,940] Trial 30 finished with value: 1.1086847355336318 and parameters: {'d_model': 64, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.09052161860077904, 'learning_rate': 0.0006916511886491272, 'weight_decay': 0.00018609125322852045, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  62%|███████████████████████████████████████████████████████████████████████████████████▋                                                   | 31/50 [12:26<08:52, 28.04s/it]
+============================================================
+Trial 31
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.141
+  learning_rate:      0.000128
+  weight_decay:       0.000897
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 81
+   No improvement for 15 epochs
+   Best validation loss: 1.9239 (epoch 66)
+   ✓ Restored model from epoch 66
+
+✓ Training complete! Final train loss: 16.1004
+  Final validation loss: 2.3181
+  → Validation MAE: 1.053°F
+[I 2025-12-05 18:40:14,546] Trial 31 finished with value: 1.0530204655211648 and parameters: {'d_model': 64, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.14141399153234646, 'learning_rate': 0.00012759197948402398, 'weight_decay': 0.000897144604980789, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  64%|██████████████████████████████████████████████████████████████████████████████████████▍                                                | 32/50 [12:52<08:16, 27.61s/it]
+============================================================
+Trial 32
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.166
+  learning_rate:      0.000160
+  weight_decay:       0.000508
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 62
+   No improvement for 15 epochs
+   Best validation loss: 3.7266 (epoch 47)
+   ✓ Restored model from epoch 47
+
+✓ Training complete! Final train loss: 19.9602
+  Final validation loss: 4.4379
+  → Validation MAE: 1.487°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:40:35,080] Trial 32 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  66%|█████████████████████████████████████████████████████████████████████████████████████████                                              | 33/50 [13:13<07:13, 25.48s/it]
+============================================================
+Trial 33
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.106
+  learning_rate:      0.000229
+  weight_decay:       0.000346
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 59
+   No improvement for 15 epochs
+   Best validation loss: 2.4244 (epoch 44)
+   ✓ Restored model from epoch 44
+
+✓ Training complete! Final train loss: 16.1099
+  Final validation loss: 17.6018
+  → Validation MAE: 1.216°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:40:54,558] Trial 33 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  68%|███████████████████████████████████████████████████████████████████████████████████████████▊                                           | 34/50 [13:32<06:18, 23.68s/it]
+============================================================
+Trial 34
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.023
+  learning_rate:      0.000163
+  weight_decay:       0.000010
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 56
+   No improvement for 15 epochs
+   Best validation loss: 1.8512 (epoch 41)
+   ✓ Restored model from epoch 41
+
+✓ Training complete! Final train loss: 6.0047
+  Final validation loss: 3.7085
+  → Validation MAE: 1.041°F
+[I 2025-12-05 18:41:30,107] Trial 34 finished with value: 1.0414076469562672 and parameters: {'d_model': 64, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.022951901902114397, 'learning_rate': 0.00016279686111513167, 'weight_decay': 9.69455070908965e-06, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  70%|██████████████████████████████████████████████████████████████████████████████████████████████▌                                        | 35/50 [14:08<06:48, 27.24s/it]
+============================================================
+Trial 35
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.163
+  learning_rate:      0.000331
+  weight_decay:       0.000063
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 82
+   No improvement for 15 epochs
+   Best validation loss: 2.2339 (epoch 67)
+   ✓ Restored model from epoch 67
+
+✓ Training complete! Final train loss: 17.1333
+  Final validation loss: 18.4277
+  → Validation MAE: 1.073°F
+[I 2025-12-05 18:41:56,987] Trial 35 finished with value: 1.0732761901101948 and parameters: {'d_model': 64, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 256, 'dropout': 0.16287411809106367, 'learning_rate': 0.00033135059278671994, 'weight_decay': 6.348852990094203e-05, 'batch_size': 32}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  72%|█████████████████████████████████████████████████████████████████████████████████████████████████▏                                     | 36/50 [14:35<06:19, 27.13s/it]
+============================================================
+Trial 36
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.202
+  learning_rate:      0.001051
+  weight_decay:       0.000003
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 57
+   No improvement for 15 epochs
+   Best validation loss: 4.5187 (epoch 42)
+   ✓ Restored model from epoch 42
+
+✓ Training complete! Final train loss: 24.3340
+  Final validation loss: 14.5943
+  → Validation MAE: 1.682°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:42:17,163] Trial 36 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  74%|███████████████████████████████████████████████████████████████████████████████████████████████████▉                                   | 37/50 [14:55<05:25, 25.05s/it]
+============================================================
+Trial 37
+============================================================
+  d_model:            64
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.231
+  learning_rate:      0.005970
+  weight_decay:       0.000228
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 26
+   No improvement for 15 epochs
+   Best validation loss: 15.5798 (epoch 11)
+   ✓ Restored model from epoch 11
+
+✓ Training complete! Final train loss: 62.7188
+  Final validation loss: 33.8020
+  → Validation MAE: 3.256°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:42:25,832] Trial 37 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  76%|██████████████████████████████████████████████████████████████████████████████████████████████████████▌                                | 38/50 [15:03<04:01, 20.13s/it]
+============================================================
+Trial 38
+============================================================
+  d_model:            32
+  nhead:              2
+  num_encoder_layers: 2
+  dim_feedforward:    256
+  dropout:            0.105
+  learning_rate:      0.000149
+  weight_decay:       0.000148
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+✓ Training complete! Final train loss: 14.6019
+  Final validation loss: 3.0270
+  → Validation MAE: 1.361°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:42:58,851] Trial 38 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  78%|█████████████████████████████████████████████████████████████████████████████████████████████████████████▎                             | 39/50 [15:36<04:23, 24.00s/it]
+============================================================
+Trial 39
+============================================================
+  d_model:            64
+  nhead:              4
+  num_encoder_layers: 3
+  dim_feedforward:    256
+  dropout:            0.131
+  learning_rate:      0.000206
+  weight_decay:       0.000042
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 67
+   No improvement for 15 epochs
+   Best validation loss: 2.2591 (epoch 52)
+   ✓ Restored model from epoch 52
+
+✓ Training complete! Final train loss: 13.8188
+  Final validation loss: 2.8634
+  → Validation MAE: 1.150°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:43:29,092] Trial 39 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  80%|████████████████████████████████████████████████████████████████████████████████████████████████████████████                           | 40/50 [16:07<04:18, 25.87s/it]
+============================================================
+Trial 40
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.019
+  learning_rate:      0.000362
+  weight_decay:       0.000014
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 61
+   No improvement for 15 epochs
+   Best validation loss: 1.9289 (epoch 46)
+   ✓ Restored model from epoch 46
+
+✓ Training complete! Final train loss: 6.6909
+  Final validation loss: 3.2083
+  → Validation MAE: 1.029°F
+[I 2025-12-05 18:44:08,326] Trial 40 finished with value: 1.0286065914012767 and parameters: {'d_model': 128, 'nhead': 8, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.019211434685789723, 'learning_rate': 0.0003615571691025938, 'weight_decay': 1.3827910409417237e-05, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  82%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████▋                        | 41/50 [16:46<04:28, 29.88s/it]
+============================================================
+Trial 41
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.015
+  learning_rate:      0.000324
+  weight_decay:       0.000013
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 43
+   No improvement for 15 epochs
+   Best validation loss: 2.1630 (epoch 28)
+   ✓ Restored model from epoch 28
+
+✓ Training complete! Final train loss: 5.4422
+  Final validation loss: 2.2544
+  → Validation MAE: 1.081°F
+[I 2025-12-05 18:44:35,645] Trial 41 finished with value: 1.0814701701387948 and parameters: {'d_model': 128, 'nhead': 8, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.014944460246719159, 'learning_rate': 0.0003242401454040082, 'weight_decay': 1.3398547068529156e-05, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  84%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████▍                     | 42/50 [17:13<03:52, 29.11s/it]
+============================================================
+Trial 42
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.001
+  learning_rate:      0.000519
+  weight_decay:       0.000026
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 30
+   No improvement for 15 epochs
+   Best validation loss: 2.4446 (epoch 15)
+   ✓ Restored model from epoch 15
+
+✓ Training complete! Final train loss: 6.1826
+  Final validation loss: 11.6862
+  → Validation MAE: 1.259°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:44:54,660] Trial 42 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  86%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████                   | 43/50 [17:32<03:02, 26.08s/it]
+============================================================
+Trial 43
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.032
+  learning_rate:      0.000243
+  weight_decay:       0.000012
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 46
+   No improvement for 15 epochs
+   Best validation loss: 2.1532 (epoch 31)
+   ✓ Restored model from epoch 31
+
+✓ Training complete! Final train loss: 7.2786
+  Final validation loss: 4.2125
+  → Validation MAE: 1.094°F
+[I 2025-12-05 18:45:23,994] Trial 43 finished with value: 1.0937965902281397 and parameters: {'d_model': 128, 'nhead': 8, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.03162124237048547, 'learning_rate': 0.0002432373550419781, 'weight_decay': 1.1602911817336694e-05, 'batch_size': 16}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  88%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▊                | 44/50 [18:02<02:42, 27.06s/it]
+============================================================
+Trial 44
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.065
+  learning_rate:      0.000355
+  weight_decay:       0.000021
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 28
+   No improvement for 15 epochs
+   Best validation loss: 2.8004 (epoch 13)
+   ✓ Restored model from epoch 13
+
+✓ Training complete! Final train loss: 16.0788
+  Final validation loss: 12.7739
+  → Validation MAE: 1.373°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:45:41,907] Trial 44 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  90%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▌             | 45/50 [18:20<02:01, 24.32s/it]
+============================================================
+Trial 45
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.014
+  learning_rate:      0.000855
+  weight_decay:       0.000006
+  batch_size:         16
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 31
+   No improvement for 15 epochs
+   Best validation loss: 2.5274 (epoch 16)
+   ✓ Restored model from epoch 16
+
+✓ Training complete! Final train loss: 17.7342
+  Final validation loss: 5.4415
+  → Validation MAE: 1.155°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:46:01,831] Trial 45 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  92%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▏          | 46/50 [18:39<01:31, 23.00s/it]
+============================================================
+Trial 46
+============================================================
+  d_model:            32
+  nhead:              2
+  num_encoder_layers: 2
+  dim_feedforward:    512
+  dropout:            0.085
+  learning_rate:      0.000524
+  weight_decay:       0.000006
+  batch_size:         32
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 48
+   No improvement for 15 epochs
+   Best validation loss: 2.9072 (epoch 33)
+   ✓ Restored model from epoch 33
+
+✓ Training complete! Final train loss: 15.9297
+  Final validation loss: 8.9992
+  → Validation MAE: 1.363°F
+  ✗ Trial failed: 
+[I 2025-12-05 18:46:17,403] Trial 46 pruned.                                                                                                                                                                      
+Best trial: 22. Best value: 0.887088:  94%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▉        | 47/50 [18:55<01:02, 20.77s/it]
+============================================================
+Trial 47
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 2
+  dim_feedforward:    128
+  dropout:            0.030
+  learning_rate:      0.000111
+  weight_decay:       0.000657
+  batch_size:         64
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 85
+   No improvement for 15 epochs
+   Best validation loss: 1.8659 (epoch 70)
+   ✓ Restored model from epoch 70
+
+✓ Training complete! Final train loss: 5.6638
+  Final validation loss: 2.2461
+  → Validation MAE: 1.018°F
+[I 2025-12-05 18:46:32,794] Trial 47 finished with value: 1.0177100440602245 and parameters: {'d_model': 128, 'nhead': 4, 'num_encoder_layers': 2, 'dim_feedforward': 128, 'dropout': 0.02979573039186837, 'learning_rate': 0.00011105283124036897, 'weight_decay': 0.0006571220378209005, 'batch_size': 64}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  96%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▌     | 48/50 [19:10<00:38, 19.16s/it]
+============================================================
+Trial 48
+============================================================
+  d_model:            128
+  nhead:              8
+  num_encoder_layers: 3
+  dim_feedforward:    128
+  dropout:            0.036
+  learning_rate:      0.000102
+  weight_decay:       0.000064
+  batch_size:         64
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 80
+   No improvement for 15 epochs
+   Best validation loss: 1.8093 (epoch 65)
+   ✓ Restored model from epoch 65
+
+✓ Training complete! Final train loss: 7.4663
+  Final validation loss: 2.2541
+  → Validation MAE: 0.992°F
+[I 2025-12-05 18:46:52,443] Trial 48 finished with value: 0.9917829301622179 and parameters: {'d_model': 128, 'nhead': 8, 'num_encoder_layers': 3, 'dim_feedforward': 128, 'dropout': 0.036179970909397, 'learning_rate': 0.000102152071010332, 'weight_decay': 6.355905201527443e-05, 'batch_size': 64}. Best is trial 22 with value: 0.8870877218835148.
+Best trial: 22. Best value: 0.887088:  98%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████▎  | 49/50 [19:30<00:19, 19.30s/it]
+============================================================
+Trial 49
+============================================================
+  d_model:            128
+  nhead:              4
+  num_encoder_layers: 4
+  dim_feedforward:    128
+  dropout:            0.038
+  learning_rate:      0.000118
+  weight_decay:       0.000063
+  batch_size:         64
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+⏹️  Early stopping triggered at epoch 94
+   No improvement for 15 epochs
+   Best validation loss: 1.3512 (epoch 79)
+   ✓ Restored model from epoch 79
+
+✓ Training complete! Final train loss: 6.5950
+  Final validation loss: 2.0176
+  → Validation MAE: 0.868°F
+[I 2025-12-05 18:47:20,556] Trial 49 finished with value: 0.8682474795682931 and parameters: {'d_model': 128, 'nhead': 4, 'num_encoder_layers': 4, 'dim_feedforward': 128, 'dropout': 0.037556890605382955, 'learning_rate': 0.00011824178633217804, 'weight_decay': 6.292459606173138e-05, 'batch_size': 64}. Best is trial 49 with value: 0.8682474795682931.
+Best trial: 49. Best value: 0.868247: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 50/50 [19:58<00:00, 23.97s/it]
+
+================================================================================
+OPTUNA OPTIMIZATION COMPLETE
+================================================================================
+
+🏆 Best trial:
+  Trial number: 49
+  Validation MAE: 0.868°F
+
+📊 Best hyperparameters:
+  d_model: 128
+  nhead: 4
+  num_encoder_layers: 4
+  dim_feedforward: 128
+  dropout: 0.037556890605382955
+  learning_rate: 0.00011824178633217804
+  weight_decay: 6.292459606173138e-05
+  batch_size: 64
+
+================================================================================
+TRAINING FINAL MODEL WITH BEST HYPERPARAMETERS
+================================================================================
+
+Best hyperparameters:
+  d_model: 128
+  nhead: 4
+  num_encoder_layers: 4
+  dim_feedforward: 128
+  dropout: 0.037556890605382955
+  learning_rate: 0.00011824178633217804
+  weight_decay: 6.292459606173138e-05
+  batch_size: 64
+/Users/nicknease/miniconda3/envs/CS372/lib/python3.10/site-packages/torch/nn/modules/transformer.py:379: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(
+
+🏋️  Training final model...
+  (Using early stopping with patience=20)
+Epoch 10/200 - Train Loss: 2163.6583, Val Loss: 1314.3571 ✓ (best)
+Epoch 20/200 - Train Loss: 224.1553, Val Loss: 41.8644 ✓ (best)
+Epoch 30/200 - Train Loss: 13.6178, Val Loss: 4.9541 ✓ (best)
+Epoch 40/200 - Train Loss: 8.3559, Val Loss: 2.2883
+Epoch 50/200 - Train Loss: 11.1752, Val Loss: 4.9279
+Epoch 60/200 - Train Loss: 6.5004, Val Loss: 1.4889
+Epoch 70/200 - Train Loss: 9.3255, Val Loss: 4.5337
+Epoch 80/200 - Train Loss: 6.9234, Val Loss: 1.7258
+
+⏹️  Early stopping triggered at epoch 86
+   No improvement for 20 epochs
+   Best validation loss: 1.3695 (epoch 66)
+   ✓ Restored model from epoch 66
+
+✓ Training complete! Final train loss: 7.2410
+  Final validation loss: 2.1631
+
+================================================================================
+EVALUATING ON TEST SET
+================================================================================
+
+📊 Test Set Performance:
+  MAE:  1.00°F
+  RMSE: 1.37°F
+  R²:   0.9897
+  Mean Error: +0.02°F
+  Underestimates: 69 (42.3%)
+  Overestimates:  94 (57.7%)
+
+📈 Comparison with Baselines:
+  Partner's XGBoost (historical):  MAE 4.76°F
+  Your XGBoost (NWS time series):  MAE 2.65°F
+  Enhanced XGBoost (forecasts+wx): MAE 2.04°F
+  Temporal Transformer (new):      MAE 1.00°F
+
+  Improvement vs Partner's model:  +79.0%
+  Improvement vs NWS XGBoost:      +62.2%
+  Improvement vs Enhanced XGBoost: +50.9%
+
+🏆 Transformer BEATS enhanced XGBoost!
+
+================================================================================
+SAVING RESULTS
+================================================================================
+✓ Model saved to: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/best_transformer.pt
+  ✓ Hyperparameters: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/best_hyperparameters.csv
+  ✓ Predictions: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/test_predictions.csv
+  ✓ Metrics: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/metrics_summary.csv
+
+📁 All results saved to: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746
+
+================================================================================
+✓ TRAINING COMPLETE!
+================================================================================
+
+🎯 Final Results:
+   Test MAE:  1.00°F
+   Test RMSE: 1.37°F
+   Test R²:   0.9897
+
+💡 Next Steps:
+   1. Review predictions: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/test_predictions.csv
+   2. Integrate model into ensemble: /Users/nicknease/CS372/kalshiproj/kalshi-weather-predictor/outputs/transformer_optuna_20251205_184746/best_transformer.pt
+   3. Test ensemble performance with improved transformer
+
+================================================================================
+(CS372) nicknease@Nicks-MacBook-Air-6 kalshi-weather-predictor % 
