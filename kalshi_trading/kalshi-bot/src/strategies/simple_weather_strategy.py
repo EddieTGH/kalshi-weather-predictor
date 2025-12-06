@@ -273,23 +273,43 @@ class SimplifiedWeatherStrategy(Strategy):
             return None
 
     async def _fetch_weather_markets(self, target_date: str) -> list:
-        """Fetch all weather markets for target date."""
+        """
+        Fetch all weather markets for target date.
+
+        Kalshi format:
+        - Series: KXHIGHDEN (for Denver high temp)
+        - Market: KXHIGHDEN-25DEC06-B47.5
+        """
         markets = []
         cursor = None
 
         try:
-            series_prefix = f"HIGHTEMP-{self.location}"
+            # Use correct Kalshi series ticker
+            series_ticker = "KXHIGHDEN"  # Denver high temperature series
+
+            # Convert target_date to Kalshi format
+            # "2025-12-06" -> "25DEC06"
+            from datetime import datetime
+            date_obj = datetime.strptime(target_date, "%Y-%m-%d")
+            kalshi_date = date_obj.strftime("%y%b%d").upper()  # "25DEC06"
+
+            if self.ctx.verbosity >= 2:
+                self.logger.info(f"Fetching markets for series={series_ticker}, date={kalshi_date}")
 
             while True:
                 response = await self.ctx.client.get_markets(
-                    series_ticker=series_prefix,
+                    series_ticker=series_ticker,
+                    status="open",  # Only open markets
                     limit=1000,
                     cursor=cursor
                 )
 
                 for market in response.get("markets", []):
                     ticker = market.get("ticker", "")
-                    if target_date in ticker and market.get("status") == "active":
+
+                    # Check if market is for target date
+                    # Example: KXHIGHDEN-25DEC06-B47.5 contains "25DEC06"
+                    if kalshi_date in ticker:
                         markets.append(market)
 
                 cursor = response.get("cursor")
@@ -318,11 +338,21 @@ class SimplifiedWeatherStrategy(Strategy):
         prob_yes = 1 - stats.norm.cdf(threshold, loc=mu, scale=sigma)
         prob_no = stats.norm.cdf(threshold, loc=mu, scale=sigma)
 
-        # Get prices
+        # Get prices - Kalshi API provides ask prices for buying
+        # yes_ask = price to BUY YES
+        # no_ask = price to BUY NO
         yes_ask = market.get("yes_ask")
         no_ask = market.get("no_ask")
 
+        # Fallback to yes_price/no_price if ask not available
+        if yes_ask is None:
+            yes_ask = market.get("yes_price")
+        if no_ask is None:
+            no_ask = market.get("no_price")
+
         if yes_ask is None or no_ask is None:
+            if self.ctx.verbosity >= 2:
+                self.logger.warning(f"No price data for {ticker}")
             return
 
         # Calculate edges
@@ -435,12 +465,20 @@ class SimplifiedWeatherStrategy(Strategy):
         )
 
     def _parse_threshold(self, ticker: str) -> Optional[float]:
-        """Parse threshold from ticker (e.g., T45 -> 45.0)."""
+        """
+        Parse threshold from Kalshi ticker.
+
+        Format: KXHIGHDEN-25DEC06-B47.5
+        - B47.5 means threshold is 47.5°F
+        - B = "Below" (NO wins if temp < threshold, YES wins if temp >= threshold)
+        """
         try:
             parts = ticker.split('-')
             for part in parts:
-                if part.startswith('T') and len(part) > 1:
-                    return float(part[1:])
+                # Look for part starting with 'B' followed by number
+                if part.startswith('B') and len(part) > 1:
+                    threshold_str = part[1:]  # Remove 'B' prefix
+                    return float(threshold_str)
             return None
         except (ValueError, IndexError):
             return None
