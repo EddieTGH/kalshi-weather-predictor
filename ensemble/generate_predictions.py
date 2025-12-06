@@ -530,14 +530,35 @@ class PredictionGenerator:
         df_daily = pd.DataFrame({'date': dates})
         df_daily['date'] = pd.to_datetime(df_daily['date']).dt.date
 
-        # Load transformer model first to check input dimension
+        # Load transformer model first to check input dimension and hyperparameters
         model_file = model_info['model_file']
+        model_dir = model_info['path']
         print(f"  → Loading transformer weights from: {model_file}")
 
         checkpoint = torch.load(model_file, map_location='cpu')
 
-        # Get model config - infer from saved weights if config not available
+        # Try to load hyperparameters from CSV file (Optuna models save this)
+        hyperparams_file = os.path.join(model_dir, 'best_hyperparameters.csv')
         config = checkpoint.get('config', {})
+
+        if os.path.exists(hyperparams_file):
+            print(f"  → Loading hyperparameters from: {hyperparams_file}")
+            hp_df = pd.read_csv(hyperparams_file)
+            if len(hp_df) > 0:
+                hp = hp_df.iloc[0]
+                config = {
+                    'd_model': int(hp['d_model']),
+                    'nhead': int(hp['nhead']),
+                    'num_encoder_layers': int(hp['num_encoder_layers']),
+                    'dim_feedforward': int(hp['dim_feedforward']),
+                    'dropout': float(hp['dropout']),
+                    'learning_rate': float(hp['learning_rate']),
+                    'weight_decay': float(hp['weight_decay']),
+                    'batch_size': int(hp['batch_size'])
+                }
+                print(f"  → Loaded config: {config}")
+
+        # Get input dimension
         input_dim = checkpoint.get('input_dim', None)
 
         # If input_dim not in checkpoint, infer from model weights
@@ -552,6 +573,21 @@ class PredictionGenerator:
         else:
             print(f"  → Model does NOT use forecasts (7 features)")
 
+        # If forecasts are needed, try to load them
+        df_forecast = None
+        if include_forecast:
+            try:
+                # Try to load forecast history if it exists
+                forecast_file = 'data/forecast_history.csv'
+                if os.path.exists(forecast_file):
+                    print(f"  → Loading forecast data from: {forecast_file}")
+                    df_forecast = pd.read_csv(forecast_file)
+                    df_forecast['date'] = pd.to_datetime(df_forecast['date']).dt.date
+                else:
+                    print(f"  ⚠ Warning: Forecast file not found, will use NaN for forecasts")
+            except Exception as e:
+                print(f"  ⚠ Warning: Could not load forecasts: {e}")
+
         # Create sequences using TransformerDataPrep
         from temporal_transformer.prepare_transformer_data import TransformerDataPrep
 
@@ -562,7 +598,7 @@ class PredictionGenerator:
         )
 
         print(f"  → Creating sequences for {len(dates)} days...")
-        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily, daily_forecast_df=df_forecast)
 
         # Verify input dimension matches
         if X_seq.shape[2] != input_dim:
