@@ -233,6 +233,21 @@ class RiskManager:
             self.logger.debug(f"Cleared cooldown for {len(self.ticker_cooldown)} tickers")
         self.ticker_cooldown.clear()
 
+    def available_capital_cents(self) -> int:
+        """
+        Calculate available capital for new positions.
+
+        Returns:
+            Available capital in cents (max_exposure - current_exposure)
+            Returns 0 if no max_exposure set (unlimited capital)
+        """
+        if self.max_exposure_cents is None:
+            # No exposure limit set - return large number for Kelly calculations
+            return 100000  # $1000 default for Kelly when unlimited
+
+        available = self.max_exposure_cents - self.total_exposure_cents
+        return max(0, available)  # Never return negative
+
     def get_stats(self) -> Dict[str, any]:
         """
         Get current state statistics.
