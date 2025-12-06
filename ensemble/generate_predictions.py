@@ -356,6 +356,28 @@ class PredictionGenerator:
                 self.models['transformer'] = {'path': experiment_dir, 'model_file': model_files[0]}
                 return True
 
+        # Check outputs/ directory for Optuna-trained transformers (NEW - highest priority)
+        if os.path.exists('outputs'):
+            import glob
+            # Look for transformer_optuna_* directories
+            optuna_dirs = glob.glob('outputs/transformer_optuna_*')
+            if optuna_dirs:
+                # Sort by modification time, get most recent
+                latest_optuna = max(optuna_dirs, key=os.path.getmtime)
+                model_files = glob.glob(os.path.join(latest_optuna, 'best_transformer.pt'))
+                if model_files:
+                    # Read metrics to show performance
+                    metrics_file = os.path.join(latest_optuna, 'metrics_summary.csv')
+                    if os.path.exists(metrics_file):
+                        metrics_df = pd.read_csv(metrics_file)
+                        mae = metrics_df['MAE'].values[0]
+                        print(f"  ✓ Loading Optuna-tuned Transformer from: {latest_optuna}")
+                        print(f"    (Test MAE: {mae:.3f}°F - Optuna optimized)")
+                    else:
+                        print(f"  ✓ Loading Optuna-tuned Transformer from: {latest_optuna}")
+                    self.models['transformer'] = {'path': latest_optuna, 'model_file': model_files[0]}
+                    return True
+
         # Auto-find best experiment using all_experiments.csv metadata
         if os.path.exists('experiments/all_experiments.csv'):
             try:
@@ -508,18 +530,7 @@ class PredictionGenerator:
         df_daily = pd.DataFrame({'date': dates})
         df_daily['date'] = pd.to_datetime(df_daily['date']).dt.date
 
-        # Create sequences using TransformerDataPrep
-        from temporal_transformer.prepare_transformer_data import TransformerDataPrep
-
-        prep = TransformerDataPrep(
-            sequence_hours=12,
-            start_hour=6  # 6 AM to 6 PM
-        )
-
-        print(f"  → Creating sequences for {len(dates)} days...")
-        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
-
-        # Load transformer model
+        # Load transformer model first to check input dimension
         model_file = model_info['model_file']
         print(f"  → Loading transformer weights from: {model_file}")
 
@@ -527,7 +538,35 @@ class PredictionGenerator:
 
         # Get model config - infer from saved weights if config not available
         config = checkpoint.get('config', {})
-        input_dim = checkpoint.get('input_dim', X_seq.shape[2])
+        input_dim = checkpoint.get('input_dim', None)
+
+        # If input_dim not in checkpoint, infer from model weights
+        if input_dim is None and 'model_state_dict' in checkpoint:
+            input_dim = checkpoint['model_state_dict']['input_projection.weight'].shape[1]
+            print(f"  → Inferred input_dim={input_dim} from checkpoint weights")
+
+        # Determine if model was trained with forecasts (9 features) or without (7 features)
+        include_forecast = (input_dim == 9)
+        if include_forecast:
+            print(f"  → Model uses forecasts (9 features)")
+        else:
+            print(f"  → Model does NOT use forecasts (7 features)")
+
+        # Create sequences using TransformerDataPrep
+        from temporal_transformer.prepare_transformer_data import TransformerDataPrep
+
+        prep = TransformerDataPrep(
+            sequence_hours=12,
+            start_hour=6,  # 6 AM to 6 PM
+            include_forecast=include_forecast  # Match model's training config
+        )
+
+        print(f"  → Creating sequences for {len(dates)} days...")
+        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
+
+        # Verify input dimension matches
+        if X_seq.shape[2] != input_dim:
+            raise ValueError(f"Sequence feature dim {X_seq.shape[2]} doesn't match model input dim {input_dim}")
 
         # Infer d_model from saved weights if not in config
         if 'd_model' not in config and 'model_state_dict' in checkpoint:
