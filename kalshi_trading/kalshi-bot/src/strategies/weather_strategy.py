@@ -273,6 +273,7 @@ class WeatherStrategy(Strategy):
         """
         Evaluate a market and emit signal if there's positive edge.
         Uses normal distribution CDF to calculate probabilities.
+        Considers both YES and NO positions.
         """
         ticker = market.get("ticker")
 
@@ -286,62 +287,76 @@ class WeatherStrategy(Strategy):
         if threshold is None:
             return
 
-        # Calculate probability that temp >= threshold
-        # P(X >= threshold) = 1 - CDF(threshold)
+        # Calculate probabilities
+        # P(temp >= threshold) for YES
         prob_yes = 1 - stats.norm.cdf(threshold, loc=mu, scale=sigma)
+        # P(temp < threshold) for NO
+        prob_no = stats.norm.cdf(threshold, loc=mu, scale=sigma)
 
-        # Get market price
+        # Get market prices
         yes_ask = market.get("yes_ask")
-        yes_bid = market.get("yes_bid")
+        no_ask = market.get("no_ask")
 
-        if yes_ask is None:
+        if yes_ask is None or no_ask is None:
             return
 
-        # Convert cents to probability (50 cents = 50% = 0.50)
-        market_prob = yes_ask / 100.0
-
-        # Calculate edge
-        edge = prob_yes - market_prob
+        # Calculate edges for both sides
+        # Edge = model_probability - market_price
+        edge_yes = prob_yes - (yes_ask / 100.0)
+        edge_no = prob_no - (no_ask / 100.0)
 
         if self.ctx.verbosity >= 2:
             self.logger.info(
                 f"{ticker}: threshold={threshold}°F, "
-                f"model_prob={prob_yes:.3f}, market_prob={market_prob:.3f}, "
-                f"edge={edge:.3f}"
+                f"YES: model={prob_yes:.3f}, market={yes_ask/100:.3f}, edge={edge_yes:.3f} | "
+                f"NO: model={prob_no:.3f}, market={no_ask/100:.3f}, edge={edge_no:.3f}"
             )
 
-        # Only bet if we have sufficient edge
-        if edge >= self.min_edge:
-            # Calculate position size (could use Kelly criterion here)
-            # For now, use fixed size
+        # Determine best side to trade (if any)
+        best_side = None
+        best_edge = 0
+        best_price = 0
+
+        if edge_yes >= self.min_edge and edge_yes > edge_no:
+            best_side = "yes"
+            best_edge = edge_yes
+            best_price = yes_ask
+        elif edge_no >= self.min_edge and edge_no > edge_yes:
+            best_side = "no"
+            best_edge = edge_no
+            best_price = no_ask
+
+        # Only bet if we found positive edge
+        if best_side:
+            # Calculate position size (scale with edge)
             position_value_cents = min(self.max_position_size_cents,
-                                      int(edge * 200))  # Scale with edge
+                                      int(best_edge * 200))  # Scale with edge
 
             # Calculate contract count
-            count = max(1, position_value_cents // yes_ask)
+            count = max(1, position_value_cents // best_price)
 
             if self.ctx.verbosity >= 1:
                 self.logger.info(
-                    f"📊 SIGNAL: {ticker} - YES @ {yes_ask}¢ "
-                    f"(edge={edge:.1%}, {count} contracts)"
+                    f"📊 SIGNAL: {ticker} - {best_side.upper()} @ {best_price}¢ "
+                    f"(edge={best_edge:.1%}, {count} contracts)"
                 )
 
             # Mark as seen and emit signal
             self.seen_tickers.add(ticker)
             self.active_positions[ticker] = {
                 "threshold": threshold,
-                "side": "yes",
-                "entry_price": yes_ask,
+                "side": best_side,
+                "entry_price": best_price,
                 "count": count
             }
 
             # Emit signal with sell price 10-20¢ above buy
-            sell_price = min(99, yes_ask + 15)
+            sell_price = min(99, best_price + 15)
 
             await self.signal(
                 ticker,
-                side="yes",
-                buy=yes_ask,
+                side=best_side,
+                buy=best_price,
                 sell=sell_price,
                 count=count
             )
@@ -366,6 +381,10 @@ class WeatherStrategy(Strategy):
     async def _check_temperature_thresholds(self):
         """
         Poll NWS observations and exit positions if temp crosses threshold.
+
+        Strategy:
+        - YES positions: Sell when temp >= threshold to lock in profit
+        - NO positions: Hold if temp crosses (don't lock in losses)
         """
         if not self.active_positions:
             return
@@ -384,7 +403,9 @@ class WeatherStrategy(Strategy):
             threshold = pos_data["threshold"]
             side = pos_data["side"]
 
-            # If we have a YES position and temp >= threshold, sell immediately
+            # Only exit YES positions when threshold is crossed
+            # This locks in profit before market resolves
+            # NO positions are held (don't want to lock in losses)
             if side == "yes" and current_temp >= threshold:
                 positions_to_exit.append((ticker, current_temp, threshold, pos_data))
 
