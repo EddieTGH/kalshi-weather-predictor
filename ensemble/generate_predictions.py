@@ -805,7 +805,7 @@ class PredictionGenerator:
         print("="*80)
 
         self.load_enhanced_xgboost()
-        self.load_nws_xgboost()
+        # self.load_nws_xgboost()  # DISABLED for 2-model ensemble
         self.load_transformer()
 
         if not self.models:
