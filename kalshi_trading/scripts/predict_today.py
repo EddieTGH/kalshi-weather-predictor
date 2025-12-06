@@ -162,13 +162,35 @@ def collect_todays_data(cutoff_hour=None, prediction_date=None):
     features_df['date'] = pd.to_datetime(features_df['date']).dt.date
 
     if prediction_date in features_df['date'].values:
+        # Direct match - use features for that date
         features_df = features_df[features_df['date'] == prediction_date].copy()
         print(f"   ✓ Created {len(features_df.columns)} features for {prediction_date}")
     else:
-        print(f"   ⚠ Warning: No features found for {prediction_date}")
+        # Predicting future date (e.g., tomorrow)
+        # Use most recent observations, but adjust temporal features and forecasts
+        print(f"   ⚠ Warning: No observations for {prediction_date} yet")
         print(f"      Available dates: {features_df['date'].values}")
-        print(f"      Using most recent date instead")
-        features_df = features_df.iloc[[-1]].copy()  # Use last row
+        print(f"      Using latest observations with adjusted temporal features")
+
+        # Use most recent date's features as base
+        features_df = features_df.iloc[[-1]].copy()
+
+        # Adjust temporal features for prediction_date
+        features_df['date'] = prediction_date
+        features_df['day_of_year'] = prediction_date.timetuple().tm_yday
+        features_df['month'] = prediction_date.month
+        features_df['day_of_week'] = prediction_date.weekday()
+
+        # Update cyclical encodings
+        day_of_year = prediction_date.timetuple().tm_yday
+        features_df['day_of_year_sin'] = np.sin(2 * np.pi * day_of_year / 365.25)
+        features_df['day_of_year_cos'] = np.cos(2 * np.pi * day_of_year / 365.25)
+
+        month = prediction_date.month
+        features_df['month_sin'] = np.sin(2 * np.pi * (month - 1) / 12)
+        features_df['month_cos'] = np.cos(2 * np.pi * (month - 1) / 12)
+
+        print(f"      Adjusted temporal features for {prediction_date}")
 
     return features_df, prediction_date
 
@@ -225,21 +247,30 @@ def prepare_xgboost_features(features_df, model=None):
     return df
 
 
-def prepare_transformer_sequence(today_date, uses_forecasts=False):
+def prepare_transformer_sequence(target_date, uses_forecasts=False):
     """
     Prepare time-series sequence for Transformer.
 
     Note: Transformer needs 12 hours of observations (6 AM to 6 PM).
-    If running early in the day, we'll use yesterday's observations instead.
+    If predicting a future date, we use the most recent available sequence.
 
     Args:
-        today_date: Date to create sequence for
+        target_date: Date to create sequence for (can be today or future)
         uses_forecasts: If True, loads forecast data and includes in sequence (9 features)
                        If False, uses only observation features (7 features)
 
     Returns sequence of shape (1, 12, 7) or (1, 12, 9) for transformer input.
     """
     print("🔧 Preparing Transformer sequence...")
+
+    # If predicting future date, use today's sequence
+    today = date.today()
+    if target_date > today:
+        print(f"   ℹ️  Target date {target_date} is in the future")
+        print(f"      Using observations from today ({today}) for sequence")
+        sequence_date = today
+    else:
+        sequence_date = target_date
 
     # Load historical time-series data
     ts_file = repo_root / 'data' / 'kden_timeseries_3yr.csv'
@@ -259,7 +290,7 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
 
     # Fallback to standard IEM if NWS fails
     if df_today is None or df_today.empty:
-        start_time = datetime.combine(today_date, datetime.min.time())
+        start_time = datetime.combine(sequence_date, datetime.min.time())
         end_time = datetime.now()
 
         df_today = iem.fetch_observations(
@@ -284,25 +315,29 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
             print(f"   ⚠ Forecast history not found: {forecast_file}")
             df_forecast = pd.DataFrame()
 
-        # Fetch today's forecast and add to dataframe
-        print(f"   ✓ Fetching current forecast for today")
+        # Fetch forecast for target date and add to dataframe
+        print(f"   ✓ Fetching current forecast for target date")
         collector = DailyForecastCollector()
-        df_today_forecast = collector.fetch_current_multi_model_forecast(
+
+        # Calculate days ahead
+        days_ahead = (target_date - today).days + 1
+
+        df_target_forecast = collector.fetch_current_multi_model_forecast(
             models=['gfs_seamless', 'icon_seamless', 'gem_seamless'],
-            forecast_days=1
+            forecast_days=max(1, days_ahead)
         )
 
-        if df_today_forecast is not None and not df_today_forecast.empty:
-            # Extract today's forecast
-            df_today_forecast = df_today_forecast[df_today_forecast['date'] == today_date].copy()
+        if df_target_forecast is not None and not df_target_forecast.empty:
+            # Extract target date's forecast
+            df_target_forecast = df_target_forecast[df_target_forecast['date'] == target_date].copy()
 
             # Add to forecast dataframe
             if not df_forecast.empty:
-                df_forecast = pd.concat([df_forecast, df_today_forecast], ignore_index=True)
+                df_forecast = pd.concat([df_forecast, df_target_forecast], ignore_index=True)
             else:
-                df_forecast = df_today_forecast
+                df_forecast = df_target_forecast
 
-            print(f"      Added forecast for {today_date}")
+            print(f"      Added forecast for {target_date}")
 
     # Create sequence using TransformerDataPrep
     from temporal_transformer.prepare_transformer_data import TransformerDataPrep
@@ -313,8 +348,8 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
         include_forecast=uses_forecasts
     )
 
-    # Try to create sequence for today first
-    df_daily = pd.DataFrame({'date': [today_date]})
+    # Try to create sequence for the sequence_date
+    df_daily = pd.DataFrame({'date': [sequence_date]})
 
     try:
         X_seq, y_seq, metadata = prep.create_sequences(
@@ -324,14 +359,14 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
         )
 
         if X_seq is not None and len(X_seq) > 0:
-            print(f"   ✓ Created sequence for today: {X_seq.shape}")
+            print(f"   ✓ Created sequence for {sequence_date}: {X_seq.shape}")
             return X_seq
 
-        # If no sequence created for today, try yesterday
-        print(f"   ⚠ Insufficient data for today (too early in day)")
+        # If no sequence created, try yesterday
+        print(f"   ⚠ Insufficient data for {sequence_date} (too early in day)")
         print(f"   ↩️  Using yesterday's observations instead...")
 
-        yesterday = today_date - timedelta(days=1)
+        yesterday = sequence_date - timedelta(days=1)
         df_daily_yesterday = pd.DataFrame({'date': [yesterday]})
 
         X_seq, y_seq, metadata = prep.create_sequences(
@@ -344,7 +379,7 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
             print(f"   ✓ Created sequence using yesterday's data: {X_seq.shape}")
             return X_seq
         else:
-            print(f"   ⚠ Could not create sequence for today or yesterday")
+            print(f"   ⚠ Could not create sequence for {sequence_date} or yesterday")
             return None
 
     except Exception as e:
