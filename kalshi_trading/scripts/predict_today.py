@@ -29,24 +29,41 @@ from models.shared.timeseries_features import TimeSeriesFeatureEngineer
 from enhanced_model_with_forecasting.enhanced_forecast_collector import DailyForecastCollector
 
 
-def collect_todays_data(cutoff_hour=None):
+def collect_todays_data(cutoff_hour=None, prediction_date=None):
     """
-    Collect today's weather data from IEM and forecasts from OpenMeteo.
+    Collect weather data and create features for prediction.
 
     Args:
         cutoff_hour: If specified, only use observations before this hour.
                     If None, uses current hour.
+        prediction_date: Date to predict. If None, determined automatically:
+                        - If before 8 PM: predict today's high
+                        - If after 8 PM: predict tomorrow's high
 
     Returns:
-        DataFrame with one row containing all features for today
+        Tuple of (features_df, target_date):
+            features_df: DataFrame with one row containing all features
+            target_date: The date being predicted
     """
-    print("📊 Collecting today's weather data...")
+    print("📊 Collecting weather data for prediction...")
 
+    now = datetime.now()
     today = date.today()
+
+    # Determine target prediction date
+    if prediction_date is None:
+        if now.hour >= 20:  # After 8 PM, predict tomorrow
+            prediction_date = today + timedelta(days=1)
+            print(f"   ⏰ After 8 PM - predicting tomorrow: {prediction_date}")
+        else:
+            prediction_date = today
+            print(f"   ⏰ Before 8 PM - predicting today: {prediction_date}")
+    else:
+        print(f"   🎯 Target prediction date: {prediction_date}")
 
     # Determine cutoff hour
     if cutoff_hour is None:
-        cutoff_hour = datetime.now().hour
+        cutoff_hour = now.hour
 
     print(f"   Using observations up to hour {cutoff_hour}")
 
@@ -87,18 +104,26 @@ def collect_todays_data(cutoff_hour=None):
     print("\n   🌤️  Fetching current forecasts...")
 
     collector = DailyForecastCollector()
+
+    # Calculate how many days ahead to forecast
+    days_ahead = (prediction_date - today).days + 1
+
     df_forecast = collector.fetch_current_multi_model_forecast(
         models=['gfs_seamless', 'icon_seamless', 'gem_seamless'],
-        forecast_days=1
+        forecast_days=max(1, days_ahead)
     )
 
     if df_forecast is None or df_forecast.empty:
         print("   ⚠ Warning: No forecast data available")
         df_forecast = None
     else:
-        # Extract just today's forecast
-        df_forecast = df_forecast[df_forecast['date'] == today].copy()
-        print(f"   ✓ Retrieved forecasts from {len([c for c in df_forecast.columns if 'forecast' in c and 'high' in c])} models")
+        # Extract forecast for the target prediction date
+        df_forecast = df_forecast[df_forecast['date'] == prediction_date].copy()
+        if df_forecast.empty:
+            print(f"   ⚠ Warning: No forecast found for {prediction_date}")
+            df_forecast = None
+        else:
+            print(f"   ✓ Retrieved forecasts for {prediction_date} from {len([c for c in df_forecast.columns if 'forecast' in c and 'high' in c])} models")
 
     # ================================================================
     # Step 3: Load historical daily highs for lag features
@@ -131,11 +156,21 @@ def collect_todays_data(cutoff_hour=None):
 
     if features_df.empty:
         print("   ⚠ Error: No features created")
-        return None
+        return None, None
 
-    print(f"   ✓ Created {len(features_df.columns)} features")
+    # Filter to only the target prediction date
+    features_df['date'] = pd.to_datetime(features_df['date']).dt.date
 
-    return features_df
+    if prediction_date in features_df['date'].values:
+        features_df = features_df[features_df['date'] == prediction_date].copy()
+        print(f"   ✓ Created {len(features_df.columns)} features for {prediction_date}")
+    else:
+        print(f"   ⚠ Warning: No features found for {prediction_date}")
+        print(f"      Available dates: {features_df['date'].values}")
+        print(f"      Using most recent date instead")
+        features_df = features_df.iloc[[-1]].copy()  # Use last row
+
+    return features_df, prediction_date
 
 
 def prepare_xgboost_features(features_df, model=None):
@@ -505,17 +540,19 @@ def make_prediction(base_models, ensemble, features_df, transformer_seq):
 
 def main():
     print("=" * 80)
-    print("ENSEMBLE PREDICTION FOR TODAY")
+    print("ENSEMBLE PREDICTION")
     print("=" * 80)
-    print(f"\nDate: {date.today()}")
-    print(f"Time: {datetime.now().strftime('%H:%M')}\n")
+    print(f"\nCurrent Date: {date.today()}")
+    print(f"Current Time: {datetime.now().strftime('%H:%M')}\n")
 
     # Step 1: Collect data
-    features_df = collect_todays_data()
+    features_df, prediction_date = collect_todays_data()
 
     if features_df is None or features_df.empty:
-        print("\n❌ Failed to collect today's data")
+        print("\n❌ Failed to collect data")
         return
+
+    print(f"\n🎯 Predicting high temperature for: {prediction_date}")
 
     # Step 2: Load models
     base_models = load_base_models()
@@ -526,27 +563,29 @@ def main():
         return
 
     # Step 3: Prepare sequence for Transformer
-    today_date = date.today()
-
     # Check if transformer uses forecasts
     uses_forecasts = False
     if 'transformer' in base_models:
         uses_forecasts = base_models['transformer'].get('uses_forecasts', False)
 
-    transformer_seq = prepare_transformer_sequence(today_date, uses_forecasts=uses_forecasts)
+    transformer_seq = prepare_transformer_sequence(prediction_date, uses_forecasts=uses_forecasts)
 
     # Step 4: Make prediction (features will be aligned per model inside)
     result = make_prediction(base_models, ensemble, features_df, transformer_seq)
 
     print("\n" + "=" * 80)
-    print("✓ PREDICTION COMPLETE!")
+    print(f"✓ PREDICTION COMPLETE FOR {prediction_date}")
     print("=" * 80)
 
     if 'mu' in result:
-        print(f"\n📈 Use this for Kalshi trading:")
+        print(f"\n📈 Prediction for {prediction_date}:")
         print(f"   Ensemble μ = {result['mu']:.1f}°F")
         print(f"   Ensemble σ = {result['sigma']:.1f}°F")
-        print(f"\n   To evaluate Kalshi markets:")
+        print(f"   95% Range:  {result['mu']-2*result['sigma']:.1f}°F - {result['mu']+2*result['sigma']:.1f}°F")
+        print(f"\n   Individual models:")
+        for model, pred in result['predictions'].items():
+            print(f"     {model}: {pred:.1f}°F")
+        print(f"\n   💡 For Kalshi markets:")
         print(f"   • Range market (84-85°F): P = CDF(85, μ, σ) - CDF(84, μ, σ)")
         print(f"   • Upper tail (≥88°F):     P = 1 - CDF(88, μ, σ)")
         print(f"   • Lower tail (<84°F):     P = CDF(84, μ, σ)")

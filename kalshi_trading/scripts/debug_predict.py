@@ -22,7 +22,9 @@ print(f"Date.today(): {date.today()}")
 print()
 
 # Collect data
-features_df = collect_todays_data()
+features_df, prediction_date = collect_todays_data()
+
+print(f"\n🎯 Prediction date: {prediction_date}")
 
 if features_df is not None and not features_df.empty:
     print("\n" + "=" * 80)
