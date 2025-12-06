@@ -242,11 +242,32 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
     if uses_forecasts:
         forecast_file = repo_root / 'data' / 'forecast_history.csv'
         if forecast_file.exists():
-            print(f"   ✓ Loading forecast data for sequence")
+            print(f"   ✓ Loading historical forecast data")
             df_forecast = pd.read_csv(forecast_file)
             df_forecast['date'] = pd.to_datetime(df_forecast['date']).dt.date
         else:
-            print(f"   ⚠ Forecast data not found: {forecast_file}")
+            print(f"   ⚠ Forecast history not found: {forecast_file}")
+            df_forecast = pd.DataFrame()
+
+        # Fetch today's forecast and add to dataframe
+        print(f"   ✓ Fetching current forecast for today")
+        collector = DailyForecastCollector()
+        df_today_forecast = collector.fetch_current_multi_model_forecast(
+            models=['gfs_seamless', 'icon_seamless', 'gem_seamless'],
+            forecast_days=1
+        )
+
+        if df_today_forecast is not None and not df_today_forecast.empty:
+            # Extract today's forecast
+            df_today_forecast = df_today_forecast[df_today_forecast['date'] == today_date].copy()
+
+            # Add to forecast dataframe
+            if not df_forecast.empty:
+                df_forecast = pd.concat([df_forecast, df_today_forecast], ignore_index=True)
+            else:
+                df_forecast = df_today_forecast
+
+            print(f"      Added forecast for {today_date}")
 
     # Create sequence using TransformerDataPrep
     from temporal_transformer.prepare_transformer_data import TransformerDataPrep
