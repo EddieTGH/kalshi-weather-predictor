@@ -3,36 +3,40 @@ Simplified Weather Betting Strategy
 
 Runs once per day around 11 AM:
 1. Get ensemble prediction for today
-2. Evaluate all available markets
-3. Place bets using Kelly criterion
+2. Evaluate all available markets using integer PMF
+3. Calculate EV and place bets using Kelly criterion
 4. Monitor 5-minute observations throughout day
-5. Exit YES positions when temp crosses threshold
+5. Exit positions when temp crosses thresholds
 
 Optimized for reliability and simplicity.
 """
 import asyncio
 import logging
 import math
+import re
 import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
-from typing import Set, Dict, Optional, Tuple
+from typing import Set, Dict, Optional, Tuple, List
 from pathlib import Path
 import numpy as np
 from scipy import stats
 
 from src.strategies.base import Strategy
 from src.utils.frontend_logger import FrontendLogger
-from src.utils.kelly_criterion import calculate_bet_size, calculate_contract_count
+from src.utils.kelly_criterion import calculate_contract_count
 
 
 class SimplifiedWeatherStrategy(Strategy):
     """
-    Simplified weather betting strategy.
+    Simplified weather betting strategy with integer PMF and EV-based decisions.
 
     - Runs prediction ONCE per day at 11 AM
-    - Places all bets based on that prediction
+    - Converts forecast to integer PMF (assumes integer settlement temps)
+    - Computes market-implied probabilities from bid/ask spreads
+    - Makes buy decisions based on EV threshold AND relative margin
+    - Uses fractional Kelly with cap for position sizing
     - Monitors temp every 5 minutes and exits on threshold crosses
     - Comprehensive logging for frontend
     """
@@ -42,9 +46,12 @@ class SimplifiedWeatherStrategy(Strategy):
         location: str = "DEN",
         prediction_hour: int = 11,  # 11 AM
         nws_poll_interval_seconds: int = 300,  # 5 minutes
-        min_edge: float = 0.05,  # 5% minimum edge
-        kelly_multiplier: float = 0.25,  # Quarter-Kelly for safety
-        max_bet_per_market_cents: int = 200,  # Max $2 per market
+        min_ev: float = 0.01,  # Minimum EV to consider trade (1¢ per $1)
+        rel_margin: float = 0.02,  # Model prob must exceed market prob by this (2%)
+        kelly_frac: float = 0.5,  # Fraction of full Kelly (0.5 = half-Kelly)
+        f_cap: float = 0.02,  # Max fraction of bankroll per trade (2%)
+        enable_market_normalization: bool = False,  # Normalize market probs (default OFF)
+        max_bet_per_market_cents: int = 200,  # Hard cap per market ($2)
         verbosity: int = 1
     ):
         """
@@ -52,17 +59,23 @@ class SimplifiedWeatherStrategy(Strategy):
             location: Location code (e.g., "DEN" for Denver)
             prediction_hour: Hour of day to run prediction (0-23, default 11 = 11 AM)
             nws_poll_interval_seconds: Seconds between NWS polls (default 300 = 5 min)
-            min_edge: Minimum edge required to bet (0-1)
-            kelly_multiplier: Kelly fraction (0.25 = quarter-Kelly)
-            max_bet_per_market_cents: Max bet per market in cents
+            min_ev: Minimum expected value to place trade (e.g., 0.01 = 1¢ per $1)
+            rel_margin: Model prob must exceed market reference prob by this amount
+            kelly_frac: Fraction of full Kelly to use (0.5 = half-Kelly recommended)
+            f_cap: Max fraction of bankroll per single trade (e.g., 0.02 = 2%)
+            enable_market_normalization: If True, normalize market probs for rel_margin check
+            max_bet_per_market_cents: Hard dollar cap per market
             verbosity: Logging level (0=minimal, 1=normal, 2=verbose)
         """
         super().__init__()
         self.location = location
         self.prediction_hour = prediction_hour
         self.nws_poll_interval = nws_poll_interval_seconds
-        self.min_edge = min_edge
-        self.kelly_multiplier = kelly_multiplier
+        self.min_ev = min_ev
+        self.rel_margin = rel_margin
+        self.kelly_frac = kelly_frac
+        self.f_cap = f_cap
+        self.enable_market_normalization = enable_market_normalization
         self.max_bet_per_market_cents = max_bet_per_market_cents
         self.verbosity = verbosity
 
@@ -71,6 +84,7 @@ class SimplifiedWeatherStrategy(Strategy):
         self.current_prediction: Optional[Tuple[float, float]] = None  # (mu, sigma)
         self.target_date: Optional[str] = None
         self.active_positions: Dict[str, dict] = {}  # ticker -> position data
+        self.integer_pmf: Dict[int, float] = {}  # k -> P(K=k)
 
         # Paths
         self.project_root = Path(__file__).parent.parent.parent.parent.parent
@@ -92,8 +106,11 @@ class SimplifiedWeatherStrategy(Strategy):
             "location": self.location,
             "prediction_hour": self.prediction_hour,
             "nws_poll_interval_seconds": self.nws_poll_interval,
-            "min_edge": self.min_edge,
-            "kelly_multiplier": self.kelly_multiplier,
+            "min_ev": self.min_ev,
+            "rel_margin": self.rel_margin,
+            "kelly_frac": self.kelly_frac,
+            "f_cap": self.f_cap,
+            "enable_market_normalization": self.enable_market_normalization,
             "max_bet_per_market_cents": self.max_bet_per_market_cents,
         }
         self.frontend_logger.update_config(config)
@@ -201,7 +218,15 @@ class SimplifiedWeatherStrategy(Strategy):
             sigma=sigma
         )
 
-        # Step 2: Fetch weather markets
+        # Step 2: Compute integer PMF from forecast
+        self.integer_pmf = self._compute_integer_pmf(mu, sigma)
+
+        if self.ctx.verbosity >= 2:
+            # Log top probabilities
+            top_probs = sorted(self.integer_pmf.items(), key=lambda x: x[1], reverse=True)[:5]
+            self.logger.info(f"📊 Top PMF values: {[(k, f'{p:.2%}') for k, p in top_probs]}")
+
+        # Step 3: Fetch weather markets
         markets = await self._fetch_weather_markets(target_date)
         if not markets:
             self.logger.warning(f"⚠️  No weather markets found for {target_date}")
@@ -209,7 +234,7 @@ class SimplifiedWeatherStrategy(Strategy):
 
         self.logger.info(f"📊 Found {len(markets)} markets for {target_date}")
 
-        # Step 3: Evaluate and place bets on all markets
+        # Step 4: Evaluate and place bets on all markets
         for market in markets:
             await self._evaluate_and_bet(market, mu, sigma)
 
@@ -297,6 +322,181 @@ class SimplifiedWeatherStrategy(Strategy):
             self.logger.error(f"Failed to run prediction: {e}", exc_info=True)
             return None
 
+    def _compute_integer_pmf(self, mu: float, sigma: float, k_min: int = -30, k_max: int = 130) -> Dict[int, float]:
+        """
+        Compute integer PMF from continuous forecast.
+
+        Assumes settlement uses integer temps with rounding to nearest integer.
+        Maps integer k to true interval [k - 0.5, k + 0.5).
+
+        P(K = k) = Φ((k + 0.5 - μ)/σ) - Φ((k - 0.5 - μ)/σ)
+
+        Args:
+            mu: Forecast mean
+            sigma: Forecast standard deviation
+            k_min: Minimum integer to consider (default -30°F)
+            k_max: Maximum integer to consider (default 130°F)
+
+        Returns:
+            Dictionary mapping integer k to P(K=k)
+        """
+        pmf = {}
+        total_prob = 0.0
+
+        for k in range(k_min, k_max + 1):
+            # P(k - 0.5 <= X < k + 0.5)
+            p_k = stats.norm.cdf((k + 0.5 - mu) / sigma) - stats.norm.cdf((k - 0.5 - mu) / sigma)
+            pmf[k] = p_k
+            total_prob += p_k
+
+        # Renormalize if truncation lost significant probability mass
+        if total_prob < 0.999:
+            self.logger.warning(f"PMF truncation lost {1-total_prob:.2%} probability mass, renormalizing")
+            for k in pmf:
+                pmf[k] /= total_prob
+
+        return pmf
+
+    def _parse_market_to_integers(self, ticker: str, subtitle: str = "") -> Optional[Set[int]]:
+        """
+        Parse Kalshi market ticker and subtitle to determine integer temperature set.
+
+        Handles formats:
+        - "Below 42", "B42" → {..., 40, 41}
+        - "43 to 44", "43-44", "43 – 44" → {43, 44}
+        - "51 or above", "51+", "A51" → {51, 52, 53, ...}
+
+        Args:
+            ticker: Market ticker (e.g., "KXHIGHDEN-25DEC06-B47")
+            subtitle: Market subtitle text if available
+
+        Returns:
+            Set of integers covered by this market, or None if parse fails
+        """
+        # Try ticker parsing first (e.g., "B47" or "43-44")
+        parts = ticker.split('-')
+        for part in parts:
+            # Below markets: "B42" → {k : k <= 41}
+            if part.startswith('B') and len(part) > 1:
+                try:
+                    threshold = int(part[1:])
+                    # "Below X" means k <= X-1
+                    return set(range(-30, threshold))
+                except ValueError:
+                    pass
+
+            # Above markets: "A51" → {k : k >= 51}
+            if part.startswith('A') and len(part) > 1:
+                try:
+                    threshold = int(part[1:])
+                    # "Above or equal X" means k >= X
+                    return set(range(threshold, 131))
+                except ValueError:
+                    pass
+
+            # Range markets: "43-44" or "43TO44"
+            if '-' in part or 'TO' in part.upper():
+                try:
+                    if '-' in part:
+                        range_parts = part.split('-')
+                    else:
+                        range_parts = part.upper().split('TO')
+
+                    if len(range_parts) == 2:
+                        lower = int(range_parts[0])
+                        upper = int(range_parts[1])
+                        return set(range(lower, upper + 1))
+                except (ValueError, IndexError):
+                    pass
+
+        # Try subtitle parsing
+        if subtitle:
+            subtitle_lower = subtitle.lower()
+
+            # "Below X"
+            match = re.search(r'below\s+(\d+)', subtitle_lower)
+            if match:
+                threshold = int(match.group(1))
+                return set(range(-30, threshold))
+
+            # "X or above" or "X+"
+            match = re.search(r'(\d+)\s*(or above|\+|and above)', subtitle_lower)
+            if match:
+                threshold = int(match.group(1))
+                return set(range(threshold, 131))
+
+            # "X to Y" or "X - Y"
+            match = re.search(r'(\d+)\s*(to|-|–)\s*(\d+)', subtitle_lower)
+            if match:
+                lower = int(match.group(1))
+                upper = int(match.group(3))
+                return set(range(lower, upper + 1))
+
+        # If all parsing fails, log warning
+        self.logger.warning(f"Could not parse market integers from ticker={ticker}, subtitle={subtitle}")
+        return None
+
+    def _compute_market_model_prob(self, market_integers: Set[int]) -> float:
+        """
+        Compute model probability for a market given its integer set.
+
+        Args:
+            market_integers: Set of integer temps covered by market
+
+        Returns:
+            P(K in market_integers) according to model PMF
+        """
+        return sum(self.integer_pmf.get(k, 0.0) for k in market_integers)
+
+    def _compute_market_implied_prob(self, market: dict) -> Optional[float]:
+        """
+        Compute market-implied single-market probability estimate from quoted prices.
+
+        Real Kalshi markets have bid/ask spreads and don't form clean probability distribution.
+        We compute p_mid as midpoint estimate (does NOT assume normalization).
+
+        If both yes_ask and no_ask available:
+            p_mid = 0.5 * (yes_ask + (1 - no_ask))
+        If only yes_ask:
+            p_mid = yes_ask
+        If only no_ask:
+            p_mid = 1 - no_ask
+
+        Args:
+            market: Market dict from Kalshi API
+
+        Returns:
+            p_mid in [0, 1] or None if no prices available
+        """
+        yes_ask = market.get("yes_ask")
+        no_ask = market.get("no_ask")
+
+        # Fallback to yes_price/no_price if ask not available
+        if yes_ask is None:
+            yes_ask = market.get("yes_price")
+        if no_ask is None:
+            no_ask = market.get("no_price")
+
+        # Convert from cents to probability [0, 1]
+        yes_ask_prob = yes_ask / 100.0 if yes_ask is not None else None
+        no_ask_prob = no_ask / 100.0 if no_ask is not None else None
+
+        # Compute p_mid
+        if yes_ask_prob is not None and no_ask_prob is not None:
+            # Both sides available: midpoint
+            p_mid = 0.5 * (yes_ask_prob + (1 - no_ask_prob))
+        elif yes_ask_prob is not None:
+            # Only yes side
+            p_mid = yes_ask_prob
+        elif no_ask_prob is not None:
+            # Only no side
+            p_mid = 1 - no_ask_prob
+        else:
+            # No prices available
+            return None
+
+        return p_mid
+
     async def _fetch_weather_markets(self, target_date: str) -> list:
         """
         Fetch all weather markets for target date.
@@ -349,31 +549,55 @@ class SimplifiedWeatherStrategy(Strategy):
 
     async def _evaluate_and_bet(self, market: dict, mu: float, sigma: float):
         """
-        Evaluate market and place bet if edge exists.
-        Uses Kelly criterion for position sizing.
-        """
-        ticker = market.get("ticker")
+        Evaluate market and place bet if EV and relative margin conditions met.
 
-        # Parse threshold
-        threshold = self._parse_threshold(ticker)
-        if threshold is None:
+        Decision flow:
+        1. Parse market → integer set
+        2. Compute p_model from integer PMF
+        3. Compute p_mid from market prices
+        4. Optionally normalize p_mid across all markets (if enabled)
+        5. Calculate EV using raw ask prices
+        6. Check: EV >= min_ev AND p_model >= p_ref + rel_margin
+        7. If conditions met, size using fractional Kelly with cap
+        8. Place trade
+
+        Args:
+            market: Market dict from Kalshi API
+            mu: Forecast mean (for logging)
+            sigma: Forecast std (for logging)
+        """
+        ticker = market.get("ticker", "")
+        subtitle = market.get("subtitle", "")
+
+        # Step 1: Parse market to integer set
+        market_integers = self._parse_market_to_integers(ticker, subtitle)
+        if market_integers is None:
+            if self.ctx.verbosity >= 2:
+                self.logger.warning(f"Skipping {ticker} - could not parse market integers")
             return
 
-        # Calculate probabilities for bracket/range markets
-        # Kalshi temperature markets are bracketed: B49.5 represents the range [49°F, 50°F]
-        # - YES wins if final temp is in the range
-        # - NO wins if final temp is outside the range
-        # Pattern: BXX.5 represents range [XX, XX+1] (e.g., B47.5 = [47, 48])
-        lower_bound = math.floor(threshold)
-        upper_bound = lower_bound + 1
+        # Step 2: Compute model probability for this market
+        p_model = self._compute_market_model_prob(market_integers)
 
-        # Probability that temp falls in this 1°F bracket
-        prob_yes = stats.norm.cdf(upper_bound, loc=mu, scale=sigma) - stats.norm.cdf(lower_bound, loc=mu, scale=sigma)
-        prob_no = 1 - prob_yes
+        # Step 3: Compute market-implied probability
+        p_mid = self._compute_market_implied_prob(market)
+        if p_mid is None:
+            if self.ctx.verbosity >= 2:
+                self.logger.warning(f"Skipping {ticker} - no price data")
+            return
 
-        # Get prices - Kalshi API provides ask prices for buying
-        # yes_ask = price to BUY YES
-        # no_ask = price to BUY NO
+        # Step 4: Determine reference probability for relative margin check
+        # NOTE: Normalization (if enabled) is only used for rel_margin comparison,
+        # NOT for EV calculation or sizing (those always use raw prices)
+        p_ref = p_mid  # Default: no normalization
+
+        if self.enable_market_normalization:
+            # TODO: To properly normalize, we'd need to process all markets together
+            # For now, single-market evaluation uses p_mid as p_ref
+            # A full implementation would batch-process all markets and normalize p_mid values
+            self.logger.debug(f"Normalization enabled but not implemented for single-market eval")
+
+        # Step 5: Get tradable prices
         yes_ask = market.get("yes_ask")
         no_ask = market.get("no_ask")
 
@@ -385,87 +609,151 @@ class SimplifiedWeatherStrategy(Strategy):
 
         if yes_ask is None or no_ask is None:
             if self.ctx.verbosity >= 2:
-                self.logger.warning(f"No price data for {ticker}")
+                self.logger.warning(f"Skipping {ticker} - missing ask prices")
             return
 
-        # Calculate edges
-        edge_yes = prob_yes - (yes_ask / 100.0)
-        edge_no = prob_no - (no_ask / 100.0)
+        # Convert to [0, 1]
+        yes_ask_prob = yes_ask / 100.0
+        no_ask_prob = no_ask / 100.0
+
+        # Step 6: Calculate EV for both sides (using RAW ask prices)
+        # EV for buying YES at yes_ask:
+        # EV_yes = p_model * (1 - yes_ask) - (1 - p_model) * yes_ask
+        #        = p_model - yes_ask
+        ev_yes = p_model - yes_ask_prob
+
+        # EV for buying NO at no_ask:
+        # EV_no = (1 - p_model) * (1 - no_ask) - p_model * no_ask
+        #       = (1 - p_model) - no_ask
+        ev_no = (1 - p_model) - no_ask_prob
+
+        # Step 7: Decision logic
+        # For YES: (A) ev_yes >= min_ev AND (B) p_model >= p_ref + rel_margin
+        # For NO:  (A) ev_no >= min_ev AND (B) (1 - p_model) >= (1 - p_ref) + rel_margin
+        #          Which simplifies to: p_model <= p_ref - rel_margin
+
+        can_buy_yes = (ev_yes >= self.min_ev) and (p_model >= p_ref + self.rel_margin)
+        can_buy_no = (ev_no >= self.min_ev) and (p_model <= p_ref - self.rel_margin)
 
         # Determine best side
         best_side = None
-        best_edge = 0
-        best_price = 0
-        best_prob = 0
+        best_ev = 0
+        best_price_cents = 0
+        best_price_prob = 0
 
-        if edge_yes >= self.min_edge and edge_yes > edge_no:
+        if can_buy_yes and ev_yes > ev_no:
             best_side = "yes"
-            best_edge = edge_yes
-            best_price = yes_ask
-            best_prob = prob_yes
-        elif edge_no >= self.min_edge and edge_no > edge_yes:
+            best_ev = ev_yes
+            best_price_cents = yes_ask
+            best_price_prob = yes_ask_prob
+        elif can_buy_no and ev_no > ev_yes:
             best_side = "no"
-            best_edge = edge_no
-            best_price = no_ask
-            best_prob = prob_no
+            best_ev = ev_no
+            best_price_cents = no_ask
+            best_price_prob = no_ask_prob
+        elif can_buy_yes:
+            best_side = "yes"
+            best_ev = ev_yes
+            best_price_cents = yes_ask
+            best_price_prob = yes_ask_prob
+        elif can_buy_no:
+            best_side = "no"
+            best_ev = ev_no
+            best_price_cents = no_ask
+            best_price_prob = no_ask_prob
 
-        if not best_side:
-            # Log skip decision
+        # If no side passes criteria, log and skip
+        if best_side is None:
+            # Determine skip reason
+            max_ev = max(ev_yes, ev_no)
+            if max_ev < self.min_ev:
+                decision = "NO_EV"
+            else:
+                decision = "NO_MARGIN"
+
             self.frontend_logger.log_signal(
                 ticker=ticker,
                 side="n/a",
-                threshold=threshold,
-                model_prob=prob_yes,
-                market_prob=yes_ask / 100.0,
-                edge=max(edge_yes, edge_no),
+                threshold=0,  # Not applicable for integer set markets
+                model_prob=p_model,
+                market_prob=p_mid,
+                edge=max_ev,
                 kelly_fraction=0,
                 bet_size_cents=0,
                 count=0,
-                decision="NO_EDGE"
+                decision=decision
             )
+
+            if self.ctx.verbosity >= 2:
+                self.logger.debug(
+                    f"SKIP {ticker}: p_model={p_model:.2%}, p_mid={p_mid:.2%}, "
+                    f"ev_yes={ev_yes:.3f}, ev_no={ev_no:.3f}, decision={decision}"
+                )
             return
 
-        # Calculate Kelly bet size
-        # Get available capital from risk manager
-        available_capital = self.ctx.trader.risk_manager.available_capital_cents()
+        # Step 8: Kelly sizing
+        # Get available capital (bankroll)
+        available_capital_cents = self.ctx.trader.risk_manager.available_capital_cents()
 
-        bet_size_cents, kelly_fraction = calculate_bet_size(
-            model_prob=best_prob,
-            market_price_cents=best_price,
-            available_capital_cents=available_capital,
-            kelly_multiplier=self.kelly_multiplier,
-            max_bet_cents=self.max_bet_per_market_cents
-        )
+        # Full Kelly formula for binary outcome:
+        # For buying YES at price p: f* = (p_model - price) / (1 - price)
+        # For buying NO at price p: f* = ((1-p_model) - price) / (1 - price)
 
-        if bet_size_cents == 0:
+        if best_side == "yes":
+            if best_price_prob >= 1.0:
+                kelly_full = 0.0
+            else:
+                kelly_full = (p_model - best_price_prob) / (1.0 - best_price_prob)
+        else:  # "no"
+            if best_price_prob >= 1.0:
+                kelly_full = 0.0
+            else:
+                kelly_full = ((1 - p_model) - best_price_prob) / (1.0 - best_price_prob)
+
+        # Apply Kelly fraction and cap
+        kelly_fraction = self.kelly_frac * kelly_full
+        kelly_fraction = max(0, min(kelly_fraction, self.f_cap))
+
+        # Calculate bet size
+        bet_size_cents = int(available_capital_cents * kelly_fraction)
+
+        # Apply hard cap per market
+        bet_size_cents = min(bet_size_cents, self.max_bet_per_market_cents)
+
+        if bet_size_cents <= 0:
             self.frontend_logger.log_signal(
                 ticker=ticker,
                 side=best_side,
-                threshold=threshold,
-                model_prob=best_prob,
-                market_prob=best_price / 100.0,
-                edge=best_edge,
+                threshold=0,
+                model_prob=p_model,
+                market_prob=p_mid,
+                edge=best_ev,
                 kelly_fraction=kelly_fraction,
                 bet_size_cents=0,
                 count=0,
                 decision="KELLY_ZERO"
             )
+
+            if self.ctx.verbosity >= 2:
+                self.logger.debug(f"SKIP {ticker} - Kelly size is 0")
             return
 
-        # Calculate contract count
-        count = calculate_contract_count(bet_size_cents, best_price)
+        # Calculate contract count (whole shares only)
+        count = calculate_contract_count(bet_size_cents, best_price_cents)
 
         if count == 0:
+            if self.ctx.verbosity >= 2:
+                self.logger.debug(f"SKIP {ticker} - Not enough for 1 share")
             return
 
-        # Log signal
+        # Step 9: Log signal
         self.frontend_logger.log_signal(
             ticker=ticker,
             side=best_side,
-            threshold=threshold,
-            model_prob=best_prob,
-            market_prob=best_price / 100.0,
-            edge=best_edge,
+            threshold=0,  # Not used for integer set markets
+            model_prob=p_model,
+            market_prob=p_mid,
+            edge=best_ev,
             kelly_fraction=kelly_fraction,
             bet_size_cents=bet_size_cents,
             count=count,
@@ -474,51 +762,41 @@ class SimplifiedWeatherStrategy(Strategy):
 
         if self.ctx.verbosity >= 1:
             self.logger.info(
-                f"📊 BUY {best_side.upper()}: {ticker} @ {best_price}¢ "
-                f"(edge={best_edge:.1%}, Kelly={kelly_fraction:.2%}, {count} contracts)"
+                f"📊 BUY {best_side.upper()}: {ticker} @ {best_price_cents}¢ "
+                f"(EV={best_ev:+.3f}, p_model={p_model:.2%}, Kelly={kelly_fraction:.2%}, {count} shares)"
             )
 
-        # Track position
+        # Step 10: Track position
+        # For integer set markets, store representative threshold for monitoring
+        if market_integers:
+            representative_threshold = max(market_integers) if best_side == "yes" else min(market_integers)
+        else:
+            representative_threshold = 0
+
         self.active_positions[ticker] = {
-            "threshold": threshold,
+            "threshold": representative_threshold,
             "side": best_side,
-            "entry_price": best_price,
+            "entry_price": best_price_cents,
             "count": count,
             "entry_time": time.time()
         }
 
-        # Place order
-        sell_price = min(99, best_price + 15)
+        # Step 11: Place order (respects dry_run mode in signal())
+        sell_price = min(99, best_price_cents + 15)
         await self.signal(
             ticker,
             side=best_side,
-            buy=best_price,
+            buy=best_price_cents,
             sell=sell_price,
             count=count
         )
 
-    def _parse_threshold(self, ticker: str) -> Optional[float]:
-        """
-        Parse threshold from Kalshi ticker.
-
-        Format: KXHIGHDEN-25DEC06-B47.5
-        - B47.5 means threshold is 47.5°F
-        - B = "Below" (NO wins if temp < threshold, YES wins if temp >= threshold)
-        """
-        try:
-            parts = ticker.split('-')
-            for part in parts:
-                # Look for part starting with 'B' followed by number
-                if part.startswith('B') and len(part) > 1:
-                    threshold_str = part[1:]  # Remove 'B' prefix
-                    return float(threshold_str)
-            return None
-        except (ValueError, IndexError):
-            return None
-
     async def _check_temperature_thresholds(self):
         """
-        Poll NWS and exit YES positions if temp crosses threshold.
+        Poll NWS and exit positions if temp crosses thresholds.
+
+        NOTE: For integer set markets, threshold monitoring is approximate.
+        We use representative threshold stored during position entry.
         """
         if not self.active_positions:
             return
@@ -535,13 +813,15 @@ class SimplifiedWeatherStrategy(Strategy):
             self.logger.info(f"🌡️  Current temp: {current_temp:.1f}°F")
 
         # Check for threshold crosses
+        # For range markets, we exit YES positions when temp clearly exceeds range
         positions_to_exit = []
         for ticker, pos_data in self.active_positions.items():
             threshold = pos_data["threshold"]
             side = pos_data["side"]
 
-            # Only exit YES positions on threshold cross
-            if side == "yes" and current_temp >= threshold:
+            # Conservative exit: only exit YES if temp significantly crosses threshold
+            # This is approximate for range markets
+            if side == "yes" and current_temp >= threshold + 1:
                 positions_to_exit.append((ticker, current_temp, threshold, pos_data))
 
         # Exit positions
@@ -549,7 +829,7 @@ class SimplifiedWeatherStrategy(Strategy):
             if self.ctx.verbosity >= 1:
                 self.logger.info(
                     f"🚨 THRESHOLD CROSSED: {ticker} - "
-                    f"Temp {current_temp:.1f}°F >= {threshold}°F - SELLING"
+                    f"Temp {current_temp:.1f}°F >> {threshold}°F - SELLING"
                 )
 
             await self._exit_position(ticker, pos_data, "THRESHOLD_CROSSED")
