@@ -123,10 +123,20 @@ class SimplifiedWeatherStrategy(Strategy):
     async def _daily_prediction_loop(self):
         """
         Waits until prediction hour each day, then runs prediction and places bets.
+        Uses Denver time (MST/MDT) since weather is in Denver.
         """
         while self.running:
             try:
-                current_time = datetime.now()
+                # Get current time in Denver (UTC-7 MST or UTC-6 MDT)
+                from datetime import timezone
+                import time as time_module
+
+                # Denver is UTC-7 (MST) or UTC-6 (MDT)
+                # For simplicity, use UTC-7 (MST) - works for winter
+                # TODO: Handle daylight saving time properly
+                denver_offset = timedelta(hours=-7)
+                denver_tz = timezone(denver_offset)
+                current_time = datetime.now(denver_tz)
                 current_hour = current_time.hour
 
                 # Check if we should run prediction
@@ -136,14 +146,14 @@ class SimplifiedWeatherStrategy(Strategy):
                 )
 
                 if should_run:
-                    self.logger.info(f"⏰ {current_hour}:00 - Running daily prediction...")
+                    self.logger.info(f"⏰ {current_hour}:00 MST - Running daily prediction...")
                     await self._run_prediction_and_place_bets()
                     self.prediction_run_today = True
 
-                # Reset flag at midnight
+                # Reset flag at midnight Denver time
                 if current_hour == 0 and self.prediction_run_today:
                     self.prediction_run_today = False
-                    self.logger.info("🌅 New day - reset prediction flag")
+                    self.logger.info("🌅 New day (Denver time) - reset prediction flag")
 
                 # Sleep for 1 minute before checking again
                 await asyncio.sleep(60)
