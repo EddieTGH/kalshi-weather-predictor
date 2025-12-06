@@ -361,6 +361,29 @@ def prepare_transformer_sequence(target_date, uses_forecasts=False):
 
         if X_seq is not None and len(X_seq) > 0:
             print(f"   ✓ Created sequence for {sequence_date}: {X_seq.shape}")
+
+            # Impute NaN values (PyTorch can't handle NaN)
+            if np.isnan(X_seq).any():
+                print(f"   ⚠ Imputing NaN values in sequence")
+                # Forward fill along time axis, then backward fill, then use 0
+                for i in range(X_seq.shape[2]):  # For each feature
+                    feature_data = X_seq[0, :, i]  # (seq_len,)
+                    if np.isnan(feature_data).any():
+                        # Forward fill
+                        mask = np.isnan(feature_data)
+                        idx = np.where(~mask, np.arange(len(feature_data)), 0)
+                        np.maximum.accumulate(idx, out=idx)
+                        feature_data = feature_data[idx]
+                        # Backward fill
+                        mask = np.isnan(feature_data)
+                        idx = np.where(~mask, np.arange(len(feature_data)), len(feature_data) - 1)
+                        idx = np.minimum.accumulate(idx[::-1])[::-1]
+                        feature_data = feature_data[idx]
+                        # Fill remaining with 0
+                        feature_data = np.nan_to_num(feature_data, nan=0.0)
+                        X_seq[0, :, i] = feature_data
+                print(f"   ✓ Imputed NaN values")
+
             return X_seq
 
         # If no sequence created, try yesterday
@@ -379,6 +402,26 @@ def prepare_transformer_sequence(target_date, uses_forecasts=False):
 
         if X_seq is not None and len(X_seq) > 0:
             print(f"   ✓ Created sequence using yesterday's data: {X_seq.shape}")
+
+            # Impute NaN values (PyTorch can't handle NaN)
+            if np.isnan(X_seq).any():
+                print(f"   ⚠ Imputing NaN values in sequence")
+                for i in range(X_seq.shape[2]):  # For each feature
+                    feature_data = X_seq[0, :, i]  # (seq_len,)
+                    if np.isnan(feature_data).any():
+                        # Forward fill, backward fill, then use 0
+                        mask = np.isnan(feature_data)
+                        idx = np.where(~mask, np.arange(len(feature_data)), 0)
+                        np.maximum.accumulate(idx, out=idx)
+                        feature_data = feature_data[idx]
+                        mask = np.isnan(feature_data)
+                        idx = np.where(~mask, np.arange(len(feature_data)), len(feature_data) - 1)
+                        idx = np.minimum.accumulate(idx[::-1])[::-1]
+                        feature_data = feature_data[idx]
+                        feature_data = np.nan_to_num(feature_data, nan=0.0)
+                        X_seq[0, :, i] = feature_data
+                print(f"   ✓ Imputed NaN values")
+
             return X_seq
         else:
             print(f"   ⚠ Could not create sequence for {sequence_date} or yesterday")
