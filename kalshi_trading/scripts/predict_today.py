@@ -251,7 +251,11 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
     # Create sequence using TransformerDataPrep
     from temporal_transformer.prepare_transformer_data import TransformerDataPrep
 
-    prep = TransformerDataPrep(sequence_hours=12, start_hour=6)
+    prep = TransformerDataPrep(
+        sequence_hours=12,
+        start_hour=6,
+        include_forecast=uses_forecasts
+    )
 
     # Try to create sequence for today first
     df_daily = pd.DataFrame({'date': [today_date]})
@@ -260,7 +264,7 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
         X_seq, y_seq, metadata = prep.create_sequences(
             df_ts,
             df_daily,
-            df_forecast=df_forecast if uses_forecasts else None
+            daily_forecast_df=df_forecast if uses_forecasts else None
         )
 
         if X_seq is not None and len(X_seq) > 0:
@@ -277,7 +281,7 @@ def prepare_transformer_sequence(today_date, uses_forecasts=False):
         X_seq, y_seq, metadata = prep.create_sequences(
             df_ts,
             df_daily_yesterday,
-            df_forecast=df_forecast if uses_forecasts else None
+            daily_forecast_df=df_forecast if uses_forecasts else None
         )
 
         if X_seq is not None and len(X_seq) > 0:
