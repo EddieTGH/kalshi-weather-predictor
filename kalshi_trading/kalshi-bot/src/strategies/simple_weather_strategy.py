@@ -236,6 +236,11 @@ class SimplifiedWeatherStrategy(Strategy):
                 return None
 
             # Parse output
+            # Expected format:
+            # 📈 Prediction for 2025-12-06:
+            #    Ensemble μ = 46.6°F
+            #    Ensemble σ = 2.3°F
+
             output = result.stdout
             lines = output.strip().split('\n')
 
@@ -244,23 +249,42 @@ class SimplifiedWeatherStrategy(Strategy):
             sigma = None
 
             for line in lines:
+                # Extract date from "Prediction for 2025-12-06:"
                 if "Prediction for" in line:
-                    parts = line.split("Prediction for")
-                    if len(parts) > 1:
-                        target_date = parts[1].strip().rstrip(':')
-
-                if "Ensemble:" in line and "μ=" in line and "σ=" in line:
                     try:
-                        mu_part = line.split("μ=")[1].split("°F")[0]
-                        sigma_part = line.split("σ=")[1].split("°F")[0]
-                        mu = float(mu_part)
-                        sigma = float(sigma_part)
+                        parts = line.split("Prediction for")
+                        if len(parts) > 1:
+                            # Remove emoji, colon, whitespace
+                            target_date = parts[1].strip().rstrip(':').strip()
+                    except Exception as e:
+                        self.logger.debug(f"Failed to parse date from line: {line}")
+
+                # Extract mu from "Ensemble μ = 46.6°F"
+                if "Ensemble μ" in line or "Ensemble mu" in line:
+                    try:
+                        # Split on = and take the part after
+                        if "=" in line:
+                            value_part = line.split("=")[1].strip()
+                            # Remove °F and any whitespace
+                            mu_str = value_part.replace("°F", "").strip()
+                            mu = float(mu_str)
                     except (IndexError, ValueError) as e:
-                        self.logger.error(f"Failed to parse: {e}")
-                        continue
+                        self.logger.debug(f"Failed to parse mu from line: {line}")
+
+                # Extract sigma from "Ensemble σ = 2.3°F"
+                if "Ensemble σ" in line or "Ensemble sigma" in line:
+                    try:
+                        if "=" in line:
+                            value_part = line.split("=")[1].strip()
+                            sigma_str = value_part.replace("°F", "").strip()
+                            sigma = float(sigma_str)
+                    except (IndexError, ValueError) as e:
+                        self.logger.debug(f"Failed to parse sigma from line: {line}")
 
             if mu is None or sigma is None or target_date is None:
-                self.logger.error(f"Could not parse prediction output")
+                self.logger.error(f"Could not parse prediction output (mu={mu}, sigma={sigma}, date={target_date})")
+                if self.ctx.verbosity >= 2:
+                    self.logger.error(f"Full output:\n{output}")
                 return None
 
             return (mu, sigma, target_date)
