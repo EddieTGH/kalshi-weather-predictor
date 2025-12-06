@@ -359,8 +359,11 @@ class SimplifiedWeatherStrategy(Strategy):
             return
 
         # Calculate probabilities
-        prob_yes = 1 - stats.norm.cdf(threshold, loc=mu, scale=sigma)
-        prob_no = stats.norm.cdf(threshold, loc=mu, scale=sigma)
+        # For "B" (Below) markets on Kalshi:
+        # - YES wins if temp < threshold
+        # - NO wins if temp >= threshold
+        prob_yes = stats.norm.cdf(threshold, loc=mu, scale=sigma)       # P(temp < threshold)
+        prob_no = 1 - stats.norm.cdf(threshold, loc=mu, scale=sigma)    # P(temp >= threshold)
 
         # Get prices - Kalshi API provides ask prices for buying
         # yes_ask = price to BUY YES
