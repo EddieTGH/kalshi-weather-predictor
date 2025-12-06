@@ -1,0 +1,36 @@
+{
+  "timestamp": 1765045959.4892092,
+  "iso_time": "2025-12-06T13:32:39.489209",
+  "positions": [
+    {
+      "ticker": "KXHIGHDEN-25DEC06-T50",
+      "side": "yes",
+      "threshold": 130,
+      "entry_price": 1,
+      "entry_time": 1765045959.487442,
+      "count": 44,
+      "current_price": 0,
+      "unrealized_pnl_cents": 0
+    },
+    {
+      "ticker": "KXHIGHDEN-25DEC06-B49.5",
+      "side": "yes",
+      "threshold": 50,
+      "entry_price": 23,
+      "entry_time": 1765045959.488277,
+      "count": 1,
+      "current_price": 0,
+      "unrealized_pnl_cents": 0
+    },
+    {
+      "ticker": "KXHIGHDEN-25DEC06-B47.5",
+      "side": "no",
+      "threshold": 47,
+      "entry_price": 33,
+      "entry_time": 1765045959.488557,
+      "count": 1,
+      "current_price": 0,
+      "unrealized_pnl_cents": 0
+    }
+  ]
+}

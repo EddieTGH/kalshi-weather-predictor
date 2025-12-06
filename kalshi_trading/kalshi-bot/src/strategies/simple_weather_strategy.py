@@ -26,7 +26,8 @@ from scipy import stats
 from src.strategies.base import Strategy
 from src.utils.frontend_logger import FrontendLogger
 from src.utils.kelly_criterion import calculate_contract_count
-
+_K_MIN = -30
+_K_MAX = 130
 
 class SimplifiedWeatherStrategy(Strategy):
     """
@@ -359,81 +360,117 @@ class SimplifiedWeatherStrategy(Strategy):
 
     def _parse_market_to_integers(self, ticker: str, subtitle: str = "") -> Optional[Set[int]]:
         """
-        Parse Kalshi market ticker and subtitle to determine integer temperature set.
-
-        Handles formats:
-        - "Below 42", "B42" → {..., 40, 41}
-        - "43 to 44", "43-44", "43 – 44" → {43, 44}
-        - "51 or above", "51+", "A51" → {51, 52, 53, ...}
-
-        Args:
-            ticker: Market ticker (e.g., "KXHIGHDEN-25DEC06-B47")
-            subtitle: Market subtitle text if available
-
-        Returns:
-            Set of integers covered by this market, or None if parse fails
+        Parse a single Kalshi market ticker into the set of integer temperatures it covers.
+        Drop-in replacement for existing parser; works per-market (no multi-market context).
+        Conventions:
+        - B<n> or B<n.m> => centered bucket around n (or n.m). e.g., B45.5 -> {45,46}, B42 -> {41,42}
+        - <a>-<b> or 'a to b' => inclusive integer range {a,...,b}
+        - T<n> => edge marker (heuristic):
+            * if n <= 45 -> <= n  (i.e., integers <= n)
+            * if n >= 50 -> >= n+1
+            * else use pivot=47: <= if n <= pivot else >= n+1
+            Examples: T43 -> integers <= 43, T50 -> integers >= 51
+        - A<n> -> >= n (support, if present)
+        - Returns None only if no numeric info is found
         """
-        # Try ticker parsing first (e.g., "B47" or "43-44")
-        parts = ticker.split('-')
-        for part in parts:
-            # Below markets: "B42" → {k : k <= 41}
-            if part.startswith('B') and len(part) > 1:
-                try:
-                    threshold = int(part[1:])
-                    # "Below X" means k <= X-1
-                    return set(range(-30, threshold))
-                except ValueError:
-                    pass
+        if not ticker:
+            return None
 
-            # Above markets: "A51" → {k : k >= 51}
-            if part.startswith('A') and len(part) > 1:
-                try:
-                    threshold = int(part[1:])
-                    # "Above or equal X" means k >= X
-                    return set(range(threshold, 131))
-                except ValueError:
-                    pass
+        t = (ticker or "").upper()
+        s = (subtitle or "").lower().strip()
 
-            # Range markets: "43-44" or "43TO44"
-            if '-' in part or 'TO' in part.upper():
-                try:
-                    if '-' in part:
-                        range_parts = part.split('-')
-                    else:
-                        range_parts = part.upper().split('TO')
+        # 1) B<decimal or int> => centered bucket
+        m = re.search(r'\bB(\d+(?:\.\d+)?)\b', t)
+        if m:
+            center = float(m.group(1))
+            # integer k included if k in [center-0.5, center+0.5)
+            lower = int(math.floor(center - 0.5 + 1e-9))
+            upper = int(math.floor(center + 0.5 + 1e-9))
+            lower = max(_K_MIN, lower)
+            upper = min(_K_MAX, upper)
+            return set(range(lower, upper + 1))
 
-                    if len(range_parts) == 2:
-                        lower = int(range_parts[0])
-                        upper = int(range_parts[1])
-                        return set(range(lower, upper + 1))
-                except (ValueError, IndexError):
-                    pass
+        # 2) explicit ranges in ticker like "43-44" or "43TO44"
+        m = re.search(r'(\d{1,3})\s*[-–]\s*(\d{1,3})', t)
+        if not m:
+            m = re.search(r'(\d{1,3})\s*TO\s*(\d{1,3})', t, flags=re.IGNORECASE)
+        if m:
+            try:
+                lower = int(m.group(1))
+                upper = int(m.group(2))
+                lower = max(_K_MIN, lower)
+                upper = min(_K_MAX, upper)
+                if lower <= upper:
+                    return set(range(lower, upper + 1))
+            except ValueError:
+                pass
 
-        # Try subtitle parsing
-        if subtitle:
-            subtitle_lower = subtitle.lower()
+        # 3) A<number> => above or equal number
+        m = re.search(r'\bA(\d+(?:\.\d+)?)\b', t)
+        if m:
+            val = float(m.group(1))
+            start = int(math.ceil(val))
+            start = max(_K_MIN, start)
+            return set(range(start, _K_MAX + 1))
 
-            # "Below X"
-            match = re.search(r'below\s+(\d+)', subtitle_lower)
-            if match:
-                threshold = int(match.group(1))
-                return set(range(-30, threshold))
+        # 4) T<number> edge marker (heuristic, per your rule)
+        m = re.search(r'\bT(\d+(?:\.\d+)?)\b', t)
+        if m:
+            num = float(m.group(1))
+            n_int = int(math.floor(num))
+            # Heuristic thresholds — matches your examples:
+            # T43 -> <= 43 ; T50 -> >= 51
+            if n_int <= 45:
+                # treat as <= n_int
+                upper = min(_K_MAX, n_int)
+                return set(range(_K_MIN, upper + 1))
+            elif n_int >= 50:
+                # treat as >= n_int + 1 (per your rule T50 -> >= 51)
+                start = min(_K_MAX, n_int + 1)
+                return set(range(start, _K_MAX + 1))
+            else:
+                # in-between (46..49) use pivot heuristic
+                pivot = 47
+                if n_int <= pivot:
+                    upper = min(_K_MAX, n_int)
+                    return set(range(_K_MIN, upper + 1))
+                else:
+                    start = min(_K_MAX, n_int + 1)
+                    return set(range(start, _K_MAX + 1))
 
-            # "X or above" or "X+"
-            match = re.search(r'(\d+)\s*(or above|\+|and above)', subtitle_lower)
-            if match:
-                threshold = int(match.group(1))
-                return set(range(threshold, 131))
+        # 5) fallback: try to find any numeric in ticker and interpret as centered bucket
+        m = re.search(r'(\d+(?:\.\d+)?)', t)
+        if m:
+            num = float(m.group(1))
+            # treat as centered bucket by default (this covers odd cases)
+            lower = int(math.floor(num - 0.5 + 1e-9))
+            upper = int(math.floor(num + 0.5 + 1e-9))
+            lower = max(_K_MIN, lower)
+            upper = min(_K_MAX, upper)
+            return set(range(lower, upper + 1))
 
-            # "X to Y" or "X - Y"
-            match = re.search(r'(\d+)\s*(to|-|–)\s*(\d+)', subtitle_lower)
-            if match:
-                lower = int(match.group(1))
-                upper = int(match.group(3))
-                return set(range(lower, upper + 1))
+        # optional: try subtitle fallback if provided (not required per your note)
+        if s:
+            # "below X"
+            m = re.search(r'below\s+(\d{1,3})', s)
+            if m:
+                thresh = int(m.group(1))
+                return set(range(_K_MIN, min(_K_MAX, thresh) + 1))
+            # "X or above"
+            m = re.search(r'(\d{1,3})\s*(or above|\+|and above)', s)
+            if m:
+                thresh = int(m.group(1))
+                return set(range(max(_K_MIN, thresh), _K_MAX + 1))
+            # "X to Y"
+            m = re.search(r'(\d{1,3})\s*(?:to|-|–)\s*(\d{1,3})', s)
+            if m:
+                low = int(m.group(1)); high = int(m.group(2))
+                low = max(_K_MIN, low); high = min(_K_MAX, high)
+                return set(range(low, high + 1))
 
-        # If all parsing fails, log warning
-        self.logger.warning(f"Could not parse market integers from ticker={ticker}, subtitle={subtitle}")
+        # nothing found
+        if hasattr(self, "logger"):
+            self.logger.warning(f"Could not parse market integers from ticker={ticker}, subtitle={subtitle}")
         return None
 
     def _compute_market_model_prob(self, market_integers: Set[int]) -> float:
