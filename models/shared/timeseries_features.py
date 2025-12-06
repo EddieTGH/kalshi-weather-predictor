@@ -208,6 +208,10 @@ class TimeSeriesFeatureEngineer:
 
         weather_stats.columns = new_cols
 
+        # Ensure p01i_sum always exists (set to 0 if missing)
+        if 'p01i_sum' not in weather_stats.columns:
+            weather_stats['p01i_sum'] = 0.0
+
         return weather_stats
 
     @staticmethod
