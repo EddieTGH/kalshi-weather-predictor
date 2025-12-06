@@ -12,6 +12,7 @@ Optimized for reliability and simplicity.
 """
 import asyncio
 import logging
+import math
 import subprocess
 import sys
 import time
@@ -358,12 +359,17 @@ class SimplifiedWeatherStrategy(Strategy):
         if threshold is None:
             return
 
-        # Calculate probabilities
-        # For "B" (Below) markets on Kalshi:
-        # - YES wins if temp < threshold
-        # - NO wins if temp >= threshold
-        prob_yes = stats.norm.cdf(threshold, loc=mu, scale=sigma)       # P(temp < threshold)
-        prob_no = 1 - stats.norm.cdf(threshold, loc=mu, scale=sigma)    # P(temp >= threshold)
+        # Calculate probabilities for bracket/range markets
+        # Kalshi temperature markets are bracketed: B49.5 represents the range [49°F, 50°F]
+        # - YES wins if final temp is in the range
+        # - NO wins if final temp is outside the range
+        # Pattern: BXX.5 represents range [XX, XX+1] (e.g., B47.5 = [47, 48])
+        lower_bound = math.floor(threshold)
+        upper_bound = lower_bound + 1
+
+        # Probability that temp falls in this 1°F bracket
+        prob_yes = stats.norm.cdf(upper_bound, loc=mu, scale=sigma) - stats.norm.cdf(lower_bound, loc=mu, scale=sigma)
+        prob_no = 1 - prob_yes
 
         # Get prices - Kalshi API provides ask prices for buying
         # yes_ask = price to BUY YES
