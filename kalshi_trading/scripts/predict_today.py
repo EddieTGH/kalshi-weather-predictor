@@ -190,14 +190,19 @@ def prepare_xgboost_features(features_df, model=None):
     return df
 
 
-def prepare_transformer_sequence(today_date):
+def prepare_transformer_sequence(today_date, uses_forecasts=False):
     """
     Prepare time-series sequence for Transformer.
 
     Note: Transformer needs 12 hours of observations (6 AM to 6 PM).
     If running early in the day, we'll use yesterday's observations instead.
 
-    Returns sequence of shape (1, 12, 7) for transformer input.
+    Args:
+        today_date: Date to create sequence for
+        uses_forecasts: If True, loads forecast data and includes in sequence (9 features)
+                       If False, uses only observation features (7 features)
+
+    Returns sequence of shape (1, 12, 7) or (1, 12, 9) for transformer input.
     """
     print("🔧 Preparing Transformer sequence...")
 
@@ -232,6 +237,17 @@ def prepare_transformer_sequence(today_date):
         df_ts = pd.concat([df_ts, df_today], ignore_index=True)
         print(f"   ✓ Added {len(df_today)} observations from today")
 
+    # Load forecast data if needed
+    df_forecast = None
+    if uses_forecasts:
+        forecast_file = repo_root / 'data' / 'forecast_history.csv'
+        if forecast_file.exists():
+            print(f"   ✓ Loading forecast data for sequence")
+            df_forecast = pd.read_csv(forecast_file)
+            df_forecast['date'] = pd.to_datetime(df_forecast['date']).dt.date
+        else:
+            print(f"   ⚠ Forecast data not found: {forecast_file}")
+
     # Create sequence using TransformerDataPrep
     from temporal_transformer.prepare_transformer_data import TransformerDataPrep
 
@@ -241,7 +257,11 @@ def prepare_transformer_sequence(today_date):
     df_daily = pd.DataFrame({'date': [today_date]})
 
     try:
-        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily)
+        X_seq, y_seq, metadata = prep.create_sequences(
+            df_ts,
+            df_daily,
+            df_forecast=df_forecast if uses_forecasts else None
+        )
 
         if X_seq is not None and len(X_seq) > 0:
             print(f"   ✓ Created sequence for today: {X_seq.shape}")
@@ -254,7 +274,11 @@ def prepare_transformer_sequence(today_date):
         yesterday = today_date - timedelta(days=1)
         df_daily_yesterday = pd.DataFrame({'date': [yesterday]})
 
-        X_seq, y_seq, metadata = prep.create_sequences(df_ts, df_daily_yesterday)
+        X_seq, y_seq, metadata = prep.create_sequences(
+            df_ts,
+            df_daily_yesterday,
+            df_forecast=df_forecast if uses_forecasts else None
+        )
 
         if X_seq is not None and len(X_seq) > 0:
             print(f"   ✓ Created sequence using yesterday's data: {X_seq.shape}")
@@ -299,60 +323,88 @@ def load_ensemble():
 
 def load_base_models():
     """
-    Load base models needed for ensemble prediction.
+    Load base models needed for 2-model ensemble prediction.
 
-    Returns dict with Enhanced XGBoost, NWS XGBoost, and Transformer models.
+    Returns dict with Enhanced XGBoost and Transformer models.
     """
     print("\n📦 Loading base models...")
 
     models = {}
 
-    # Load Enhanced XGBoost (NOAA)
+    # Load Enhanced XGBoost (NOAA forecasts)
     import glob
-    enhanced_models = glob.glob(str(repo_root / 'outputs' / 'enhanced_*' / '*_model_*.pkl'))
+    enhanced_models = glob.glob(str(repo_root / 'outputs' / 'enhanced_with_actual_forecasting_*' / '*_model_*.pkl'))
+
+    if not enhanced_models:
+        # Fallback to older enhanced models
+        enhanced_models = glob.glob(str(repo_root / 'outputs' / 'enhanced_*' / '*_model_*.pkl'))
 
     if enhanced_models:
-        path = enhanced_models[0]
-        print(f"   Loading Enhanced XGBoost: {Path(path).name}")
+        path = max(enhanced_models, key=lambda p: Path(p).stat().st_mtime)  # Most recent
+        print(f"   Loading Enhanced XGBoost: {Path(path).parent.name}")
         with open(path, 'rb') as f:
             saved = pickle.load(f)
             models['enhanced_xgb'] = saved['model'] if isinstance(saved, dict) else saved
 
-    # Load NWS XGBoost
-    nws_models = glob.glob(str(repo_root / 'outputs' / 'nws_*' / 'nws_model_*.pkl'))
-    if nws_models:
-        path = nws_models[0]
-        print(f"   Loading NWS XGBoost: {Path(path).name}")
-        with open(path, 'rb') as f:
-            saved = pickle.load(f)
-            models['nws_xgb'] = saved['model'] if isinstance(saved, dict) else saved
+    # NWS XGBoost - DISABLED for 2-model ensemble
+    # (Ensemble trained without NWS model)
 
-    # Load Transformer
-    transformer_path = repo_root / 'experiments' / 'model_17.pt'
-    if transformer_path.exists():
-        print(f"   Loading Transformer: {transformer_path.name}")
-        import torch
-        from models.transformer_model import TemporalTransformer
+    # Load Transformer (Optuna-tuned)
+    import torch
+    from models.transformer_model import TemporalTransformer
 
-        checkpoint = torch.load(transformer_path, map_location='cpu')
+    # Look for Optuna-trained transformer
+    optuna_dirs = glob.glob(str(repo_root / 'outputs' / 'transformer_optuna_*'))
 
-        # Infer model architecture from checkpoint
-        d_model = checkpoint['model_state_dict']['input_projection.weight'].shape[0]
-        input_dim = checkpoint.get('input_dim', 7)
-        config = checkpoint.get('config', {})
+    if optuna_dirs:
+        latest_optuna = max(optuna_dirs, key=lambda p: Path(p).stat().st_mtime)
+        transformer_path = Path(latest_optuna) / 'best_transformer.pt'
+        hyperparams_file = Path(latest_optuna) / 'best_hyperparameters.csv'
 
-        model = TemporalTransformer(
-            input_dim=input_dim,
-            d_model=d_model,
-            nhead=config.get('nhead', 4),
-            num_encoder_layers=config.get('num_encoder_layers', 3),
-            dim_feedforward=config.get('dim_feedforward', 256),
-            dropout=config.get('dropout', 0.1)
-        )
-        model.load_state_dict(checkpoint['model_state_dict'])
-        model.eval()
+        if transformer_path.exists():
+            print(f"   Loading Optuna Transformer: {Path(latest_optuna).name}")
 
-        models['transformer'] = model
+            checkpoint = torch.load(transformer_path, map_location='cpu')
+
+            # Load hyperparameters from CSV
+            config = checkpoint.get('config', {})
+            if hyperparams_file.exists():
+                hp_df = pd.read_csv(hyperparams_file)
+                if len(hp_df) > 0:
+                    hp = hp_df.iloc[0]
+                    config = {
+                        'd_model': int(hp['d_model']),
+                        'nhead': int(hp['nhead']),
+                        'num_encoder_layers': int(hp['num_encoder_layers']),
+                        'dim_feedforward': int(hp['dim_feedforward']),
+                        'dropout': float(hp['dropout'])
+                    }
+                    print(f"      Loaded hyperparameters from CSV")
+
+            # Get input dimension
+            input_dim = checkpoint.get('input_dim', None)
+            if input_dim is None and 'model_state_dict' in checkpoint:
+                input_dim = checkpoint['model_state_dict']['input_projection.weight'].shape[1]
+
+            # Create model with correct architecture
+            model = TemporalTransformer(
+                input_dim=input_dim,
+                d_model=config.get('d_model', 128),
+                nhead=config.get('nhead', 4),
+                num_encoder_layers=config.get('num_encoder_layers', 4),
+                dim_feedforward=config.get('dim_feedforward', 128),
+                dropout=config.get('dropout', 0.1)
+            )
+            model.load_state_dict(checkpoint['model_state_dict'])
+            model.eval()
+
+            models['transformer'] = {
+                'model': model,
+                'input_dim': input_dim,
+                'uses_forecasts': (input_dim == 9)
+            }
+
+            print(f"      Input features: {input_dim} ({'with forecasts' if input_dim == 9 else 'no forecasts'})")
 
     print(f"\n   ✓ Loaded {len(models)} base models")
     return models
@@ -368,7 +420,7 @@ def make_prediction(base_models, ensemble, features_df, transformer_seq):
     3. Ensemble combines using learned weights → (μ, σ)
 
     Args:
-        base_models: Dict with enhanced_xgb, nws_xgb, transformer
+        base_models: Dict with enhanced_xgb and transformer (2-model ensemble)
         ensemble: WeightedEnsemble model (contains weights only)
         features_df: DataFrame with ALL features (will be filtered per model)
         transformer_seq: Tensor/array with sequence for Transformer
@@ -387,27 +439,23 @@ def make_prediction(base_models, ensemble, features_df, transformer_seq):
         predictions['enhanced_xgb'] = pred
         print(f"   Enhanced XGBoost: {pred:.1f}°F")
 
-    # NWS XGBoost - uses simpler feature set
-    if 'nws_xgb' in base_models:
-        nws_features = prepare_xgboost_features(features_df, model=base_models['nws_xgb'])
-        pred = base_models['nws_xgb'].predict(nws_features)[0]
-        predictions['nws_xgb'] = pred
-        print(f"   NWS XGBoost:      {pred:.1f}°F")
-
-    # Transformer
+    # Transformer - uses 12-hour sequence
     if 'transformer' in base_models and transformer_seq is not None:
         import torch
+        transformer_info = base_models['transformer']
+        model = transformer_info['model']
+
         with torch.no_grad():
             # Transpose to (seq_len, batch, features)
             X_tensor = torch.FloatTensor(transformer_seq).transpose(0, 1)
-            output = base_models['transformer'](X_tensor)
+            output = model(X_tensor)
             pred = output.squeeze().item()
             predictions['transformer'] = pred
             print(f"   Transformer:      {pred:.1f}°F")
 
     # Ensemble combines base predictions
     if ensemble is not None and len(predictions) > 0:
-        print("\n🎲 Combining via ensemble...")
+        print("\n🎲 Combining via 2-model ensemble...")
 
         # Create predictions DataFrame
         pred_df = pd.DataFrame([predictions])
@@ -454,7 +502,13 @@ def main():
 
     # Step 3: Prepare sequence for Transformer
     today_date = date.today()
-    transformer_seq = prepare_transformer_sequence(today_date)
+
+    # Check if transformer uses forecasts
+    uses_forecasts = False
+    if 'transformer' in base_models:
+        uses_forecasts = base_models['transformer'].get('uses_forecasts', False)
+
+    transformer_seq = prepare_transformer_sequence(today_date, uses_forecasts=uses_forecasts)
 
     # Step 4: Make prediction (features will be aligned per model inside)
     result = make_prediction(base_models, ensemble, features_df, transformer_seq)
