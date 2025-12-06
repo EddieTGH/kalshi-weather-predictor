@@ -355,7 +355,8 @@ def prepare_transformer_sequence(target_date, uses_forecasts=False):
         X_seq, y_seq, metadata = prep.create_sequences(
             df_ts,
             df_daily,
-            daily_forecast_df=df_forecast if uses_forecasts else None
+            daily_forecast_df=df_forecast if uses_forecasts else None,
+            allow_nan=True  # Allow NaN for prediction mode
         )
 
         if X_seq is not None and len(X_seq) > 0:
@@ -372,7 +373,8 @@ def prepare_transformer_sequence(target_date, uses_forecasts=False):
         X_seq, y_seq, metadata = prep.create_sequences(
             df_ts,
             df_daily_yesterday,
-            daily_forecast_df=df_forecast if uses_forecasts else None
+            daily_forecast_df=df_forecast if uses_forecasts else None,
+            allow_nan=True  # Allow NaN for prediction mode
         )
 
         if X_seq is not None and len(X_seq) > 0:

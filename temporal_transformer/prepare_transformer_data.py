@@ -58,7 +58,8 @@ class TransformerDataPrep:
         self,
         timeseries_df: pd.DataFrame,
         daily_df: pd.DataFrame,
-        daily_forecast_df: Optional[pd.DataFrame] = None
+        daily_forecast_df: Optional[pd.DataFrame] = None,
+        allow_nan: bool = False
     ) -> Tuple[np.ndarray, np.ndarray, pd.DataFrame]:
         """
         Create sequences from time series data.
@@ -70,6 +71,8 @@ class TransformerDataPrep:
                 Required columns: 'date', 'TMAX'
             daily_forecast_df: Optional DataFrame with daily forecasts
                 Required columns: 'date', 'forecast_high', 'forecast_low' (or ensemble means)
+            allow_nan: If True, keep sequences with NaN values (for prediction mode)
+                      If False, filter out NaN sequences (for training mode)
 
         Returns:
             X: Sequences array (n_samples, seq_len, n_features)
@@ -237,15 +240,20 @@ class TransformerDataPrep:
         nan_sequences = np.isnan(X).any(axis=(1, 2)).sum()
         if nan_sequences > 0:
             print(f"\n⚠ Warning: {nan_sequences} sequences contain NaN values")
-            print("  These will be removed before training")
 
-            # Remove sequences with NaN
-            valid_mask = ~np.isnan(X).any(axis=(1, 2))
-            X = X[valid_mask]
-            y = y[valid_mask]
-            metadata_df = metadata_df[valid_mask].reset_index(drop=True)
+            if allow_nan:
+                print("  Keeping sequences with NaN (prediction mode)")
+                print("  NaN values will be handled by the model")
+            else:
+                print("  These will be removed before training")
 
-            print(f"  After removal: {X.shape[0]} sequences")
+                # Remove sequences with NaN
+                valid_mask = ~np.isnan(X).any(axis=(1, 2))
+                X = X[valid_mask]
+                y = y[valid_mask]
+                metadata_df = metadata_df[valid_mask].reset_index(drop=True)
+
+                print(f"  After removal: {X.shape[0]} sequences")
 
         print("\n" + "=" * 80)
 
