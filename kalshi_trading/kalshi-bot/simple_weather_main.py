@@ -28,7 +28,9 @@ bot = Bot(
 bot.add(SimplifiedWeatherStrategy(
     location="DEN",
     prediction_hour=11,  # Run at 11 AM Denver time
+    prediction_window_end=16,  # Trading window closes at 4 PM
     nws_poll_interval_seconds=300,  # Poll NWS every 5 minutes
+    portfolio_update_interval_seconds=900,  # Update MTM every 15 minutes
 
     # Decision criteria
     min_ev=0.01,  # Minimum 1¢ expected value per $1 bet
@@ -43,6 +45,7 @@ bot.add(SimplifiedWeatherStrategy(
 
     # Hard caps
     max_bet_per_market_cents=200,  # Hard cap $2 per market
+    take_profit_cents=15,  # Auto sell at entry + 15¢ (configurable)
 
     verbosity=1
 ))
@@ -54,20 +57,24 @@ if __name__ == "__main__":
     print("=" * 80)
     print()
     print("Schedule:")
-    print("  - 11:00 AM Denver: Run ensemble prediction")
-    print("  - 11:01 AM Denver: Compute integer PMF and evaluate all markets")
-    print("  - 11:02 AM Denver: Place all bets for the day")
-    print("  - Every 5 min: Check NWS observations")
-    print("  - Auto-exit: Sell positions when temp crosses thresholds")
+    print("  - 11:00-16:00 Denver: Trading window (prediction allowed)")
+    print("  - 11:XX AM Denver: Run ensemble prediction ONCE per day")
+    print("  - 11:XX+1: Compute integer PMF and evaluate all markets")
+    print("  - 11:XX+2: Place all bets for the day")
+    print("  - Every 5 min: Check NWS observations + auto-exit impossible markets")
+    print("  - Every 15 min: Update mark-to-market portfolio value")
+    print("  - Midnight: Reset for next day (auto-repeats)")
     print()
     print("Configuration:")
     print("  - Max Exposure: $30.00 (total capital)")
     print("  - Max Positions: 10")
+    print("  - Trading Window: 11 AM - 4 PM Denver")
     print("  - Min EV: 1¢ per $1 (0.01)")
     print("  - Relative Margin: 2% (model must exceed market by 2%)")
     print("  - Kelly Fraction: 0.5 (half-Kelly)")
     print("  - Kelly Cap: 2% max per trade (f_cap)")
     print("  - Hard Cap Per Market: $2.00")
+    print("  - Take Profit: +15¢ auto-sell (configurable)")
     print("  - Market Normalization: OFF (uses raw prices)")
     print()
     print("Decision Logic:")
@@ -80,12 +87,20 @@ if __name__ == "__main__":
     print("  7. BUY NO if: EV >= min_ev AND p_model <= p_mid - rel_margin")
     print("  8. Size using fractional Kelly with cap")
     print()
+    print("New Features:")
+    print("  ✅ Trading window enforcement (11 AM - 4 PM)")
+    print("  ✅ Multi-day auto-repeat (runs daily at 11 AM)")
+    print("  ✅ Mark-to-market portfolio tracking (every 15 min)")
+    print("  ✅ Configurable take-profit (default +15¢)")
+    print("  ✅ Integer set evaluation for temp-based exits")
+    print("  ✅ Advisory logging for impossible markets")
+    print()
     print("Frontend Data:")
     print("  - Location: kalshi_trading/kalshi-bot/frontend_data/")
     print("  - predictions.jsonl: Ensemble predictions")
     print("  - observations.jsonl: NWS 5-min observations")
     print("  - signals.jsonl: Trade signals (includes EV, p_model, p_mid)")
-    print("  - active_positions.json: Current positions")
+    print("  - active_positions.json: Current positions (with MTM)")
     print("  - position_history.jsonl: Completed trades")
     print("  - config.json: Bot configuration")
     print("  - pnl.json: P&L summary")
