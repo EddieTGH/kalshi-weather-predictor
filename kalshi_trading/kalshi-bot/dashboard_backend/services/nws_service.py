@@ -1,15 +1,19 @@
 """
 Service for fetching live weather data from NWS API.
 """
-import sys
 import os
+import importlib.util
 from typing import Optional, Dict, Any
 from datetime import datetime
 
-# Add parent directories to path to import forecast_fetcher
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../.."))
-
-from forecast_fetcher import ForecastManager
+# Import forecast_fetcher from project root without polluting sys.path
+_forecast_fetcher_path = os.path.join(
+    os.path.dirname(__file__), "../../../..", "forecast_fetcher.py"
+)
+_spec = importlib.util.spec_from_file_location("forecast_fetcher", _forecast_fetcher_path)
+_forecast_fetcher = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_forecast_fetcher)
+ForecastManager = _forecast_fetcher.ForecastManager
 from utils.cache import cache
 from config import settings
 

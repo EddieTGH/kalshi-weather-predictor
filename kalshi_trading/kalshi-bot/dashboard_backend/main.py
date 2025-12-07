@@ -49,13 +49,22 @@ async def startup_event():
     print(f"📁 Frontend data directory: {settings.FRONTEND_DATA_DIR}")
     print(f"🔐 JWT expiration: {settings.JWT_EXPIRATION_HOURS} hours")
     print(f"🌐 CORS origins: {settings.CORS_ORIGINS}")
+    print(f"🔧 API Mode: {settings.API_MODE}")
 
-    # Initialize database schema
-    try:
-        db.initialize_schema()
-        print("✅ Database schema initialized")
-    except Exception as e:
-        print(f"⚠️  Database initialization failed: {e}")
+    if settings.is_local_mode:
+        print("✅ Running in LOCAL mode (no database, users from env vars)")
+        # Check if users are configured
+        if settings.USER_1_USERNAME:
+            print(f"   👤 User 1: {settings.USER_1_USERNAME}")
+        if settings.USER_2_USERNAME:
+            print(f"   👤 User 2: {settings.USER_2_USERNAME}")
+    else:
+        # Initialize database schema (production mode)
+        try:
+            db.initialize_schema()
+            print("✅ Database schema initialized (production mode)")
+        except Exception as e:
+            print(f"⚠️  Database initialization failed: {e}")
 
 
 @app.on_event("shutdown")
@@ -464,9 +473,9 @@ async def health_check():
 
 if __name__ == "__main__":
     uvicorn.run(
-        "main:app",
+        app,  # Pass the app object directly to avoid sys.path conflicts
         host="0.0.0.0",
         port=8000,
-        reload=True,
+        reload=False,  # Disabled reload to avoid import string requirement
         log_level="info"
     )

@@ -2,7 +2,7 @@
 Configuration management for the dashboard backend.
 """
 import os
-from typing import List
+from typing import List, Optional
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -12,7 +12,10 @@ load_dotenv()
 class Settings:
     """Application settings loaded from environment variables."""
 
-    # Database
+    # API Mode: "local" = use env vars for users, "production" = use database
+    API_MODE: str = os.getenv("API_MODE", "local")
+
+    # Database (only used in production mode)
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         "postgresql://localhost:5432/weather_bot_dashboard"
@@ -43,6 +46,26 @@ class Settings:
 
     # Bcrypt
     BCRYPT_SALT_ROUNDS: int = 12
+
+    # =========================================================================
+    # Local Mode User Credentials (only used when API_MODE=local)
+    # =========================================================================
+    # User 1
+    USER_1_USERNAME: Optional[str] = os.getenv("USER_1_USERNAME")
+    USER_1_PASSWORD: Optional[str] = os.getenv("USER_1_PASSWORD")
+    USER_1_KALSHI_API_KEY: Optional[str] = os.getenv("USER_1_KALSHI_API_KEY")
+    USER_1_KALSHI_PRIVATE_KEY_PATH: Optional[str] = os.getenv("USER_1_KALSHI_PRIVATE_KEY_PATH")
+
+    # User 2
+    USER_2_USERNAME: Optional[str] = os.getenv("USER_2_USERNAME")
+    USER_2_PASSWORD: Optional[str] = os.getenv("USER_2_PASSWORD")
+    USER_2_KALSHI_API_KEY: Optional[str] = os.getenv("USER_2_KALSHI_API_KEY")
+    USER_2_KALSHI_PRIVATE_KEY_PATH: Optional[str] = os.getenv("USER_2_KALSHI_PRIVATE_KEY_PATH")
+
+    @property
+    def is_local_mode(self) -> bool:
+        """Check if running in local mode (no database)."""
+        return self.API_MODE.lower() == "local"
 
 
 settings = Settings()
