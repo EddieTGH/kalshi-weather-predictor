@@ -1,28 +1,97 @@
 """
 Database connection and user management.
+Supports both local mode (env vars) and production mode (PostgreSQL).
 """
 import uuid
 from datetime import datetime
 from typing import Optional
-import psycopg2
-from psycopg2.extras import RealDictCursor
 from contextlib import contextmanager
 
 from config import settings
 from models import User, UserCreate
 
 
+class LocalDatabase:
+    """
+    Mock database that reads users from environment variables.
+    Used when API_MODE=local to avoid needing a real database.
+    """
+
+    def __init__(self):
+        """Initialize local user storage from env vars."""
+        self._users = {}
+        self._load_users_from_env()
+
+    def _load_users_from_env(self):
+        """Load users from environment variables."""
+        # User 1
+        if settings.USER_1_USERNAME and settings.USER_1_PASSWORD:
+            user_1_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
+            self._users[settings.USER_1_USERNAME] = User(
+                id=user_1_id,
+                username=settings.USER_1_USERNAME,
+                password_hash=settings.USER_1_PASSWORD,
+                kalshi_api_key=settings.USER_1_KALSHI_API_KEY or "",
+                kalshi_private_key_path=settings.USER_1_KALSHI_PRIVATE_KEY_PATH,
+                created_at=datetime.utcnow()
+            )
+            self._users[str(user_1_id)] = self._users[settings.USER_1_USERNAME]
+
+        # User 2
+        if settings.USER_2_USERNAME and settings.USER_2_PASSWORD:
+            user_2_id = uuid.UUID("00000000-0000-0000-0000-000000000002")
+            self._users[settings.USER_2_USERNAME] = User(
+                id=user_2_id,
+                username=settings.USER_2_USERNAME,
+                password_hash=settings.USER_2_PASSWORD,
+                kalshi_api_key=settings.USER_2_KALSHI_API_KEY or "",
+                kalshi_private_key_path=settings.USER_2_KALSHI_PRIVATE_KEY_PATH,
+                created_at=datetime.utcnow()
+            )
+            self._users[str(user_2_id)] = self._users[settings.USER_2_USERNAME]
+
+    def initialize_schema(self):
+        """No-op for local mode."""
+        pass
+
+    def create_user(self, user_data: UserCreate) -> User:
+        """Not supported in local mode."""
+        raise NotImplementedError("Cannot create users in local mode. Add users via env vars.")
+
+    def get_user_by_username(self, username: str) -> Optional[User]:
+        """Get user by username from env vars."""
+        return self._users.get(username)
+
+    def get_user_by_id(self, user_id: uuid.UUID) -> Optional[User]:
+        """Get user by ID from env vars."""
+        return self._users.get(str(user_id))
+
+    def update_user_kalshi_credentials(
+        self,
+        user_id: uuid.UUID,
+        kalshi_api_key: str,
+        kalshi_private_key_path: Optional[str] = None
+    ) -> bool:
+        """Not supported in local mode."""
+        raise NotImplementedError("Cannot update credentials in local mode. Update env vars.")
+
+
 class Database:
-    """Database connection and query manager."""
+    """Database connection and query manager for PostgreSQL."""
 
     def __init__(self, database_url: str = None):
         """Initialize database connection."""
+        # Import psycopg2 only when needed (production mode)
+        import psycopg2
+        from psycopg2.extras import RealDictCursor
+        self._psycopg2 = psycopg2
+        self._RealDictCursor = RealDictCursor
         self.database_url = database_url or settings.DATABASE_URL
 
     @contextmanager
     def get_connection(self):
         """Context manager for database connections."""
-        conn = psycopg2.connect(self.database_url)
+        conn = self._psycopg2.connect(self.database_url)
         try:
             yield conn
             conn.commit()
@@ -60,7 +129,7 @@ class Database:
         """
 
         with self.get_connection() as conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            with conn.cursor(cursor_factory=self._RealDictCursor) as cur:
                 cur.execute(query, (
                     user_data.username,
                     user_data.password_hash,
@@ -81,7 +150,7 @@ class Database:
         """
 
         with self.get_connection() as conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            with conn.cursor(cursor_factory=self._RealDictCursor) as cur:
                 cur.execute(query, (username,))
                 result = cur.fetchone()
                 if result:
@@ -97,7 +166,7 @@ class Database:
         """
 
         with self.get_connection() as conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            with conn.cursor(cursor_factory=self._RealDictCursor) as cur:
                 cur.execute(query, (str(user_id),))
                 result = cur.fetchone()
                 if result:
@@ -123,5 +192,12 @@ class Database:
                 return cur.rowcount > 0
 
 
+def get_database():
+    """Factory function to get the appropriate database instance."""
+    if settings.is_local_mode:
+        return LocalDatabase()
+    return Database()
+
+
 # Global database instance
-db = Database()
+db = get_database()
