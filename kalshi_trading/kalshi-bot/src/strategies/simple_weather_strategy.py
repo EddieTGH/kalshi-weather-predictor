@@ -100,6 +100,7 @@ class SimplifiedWeatherStrategy(Strategy):
         # Paths
         self.project_root = Path(__file__).parent.parent.parent.parent.parent
         self.predict_script = self.project_root / "kalshi_trading" / "scripts" / "predict_today.py"
+        self.state_file = self.project_root / "kalshi_trading" / "kalshi-bot" / "frontend_data" / "last_prediction_state.json"
 
         # Frontend logger
         self.frontend_logger = FrontendLogger(
@@ -107,6 +108,9 @@ class SimplifiedWeatherStrategy(Strategy):
         )
 
         self.logger = logging.getLogger(f"SimpleWeatherStrategy[{location}]")
+
+        # Load persistent state (check if we already ran today)
+        self._load_prediction_state()
 
         # Log initial config
         self._log_config()
@@ -128,6 +132,84 @@ class SimplifiedWeatherStrategy(Strategy):
             "take_profit_cents": self.take_profit_cents,
         }
         self.frontend_logger.update_config(config)
+
+    def _load_prediction_state(self):
+        """
+        Load persistent prediction state from disk.
+        Checks if we already ran prediction today to prevent duplicate bets on bot restart.
+        """
+        try:
+            import json
+            from datetime import timezone
+
+            if not self.state_file.exists():
+                if self.verbosity >= 2:
+                    self.logger.debug("No state file found - first run")
+                return
+
+            with open(self.state_file, 'r') as f:
+                state = json.load(f)
+
+            last_prediction_date = state.get("last_prediction_date")
+            if not last_prediction_date:
+                return
+
+            # Get today's date in Denver time
+            denver_offset = timedelta(hours=-7)
+            denver_tz = timezone(denver_offset)
+            today = datetime.now(denver_tz).date().isoformat()
+
+            # If last prediction was today, mark as already run
+            if last_prediction_date == today:
+                self.prediction_run_today = True
+                if self.verbosity >= 1:
+                    self.logger.info(
+                        f"📋 Loaded state: Prediction already run today ({today}). "
+                        f"Will not place duplicate bets."
+                    )
+            else:
+                if self.verbosity >= 2:
+                    self.logger.debug(
+                        f"Last prediction was {last_prediction_date}, today is {today}. "
+                        f"Ready to run new prediction."
+                    )
+
+        except json.JSONDecodeError as e:
+            self.logger.warning(f"Failed to parse state file: {e}")
+        except Exception as e:
+            self.logger.warning(f"Failed to load prediction state: {e}")
+
+    def _save_prediction_state(self):
+        """
+        Save persistent prediction state to disk.
+        Records that we ran prediction today to prevent duplicate bets on restart.
+        """
+        try:
+            import json
+            from datetime import timezone
+
+            # Get current Denver time
+            denver_offset = timedelta(hours=-7)
+            denver_tz = timezone(denver_offset)
+            now = datetime.now(denver_tz)
+
+            state = {
+                "last_prediction_date": now.date().isoformat(),
+                "last_prediction_time": now.isoformat(),
+                "target_date": self.target_date
+            }
+
+            # Ensure directory exists
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
+
+            with open(self.state_file, 'w') as f:
+                json.dump(state, f, indent=2)
+
+            if self.verbosity >= 2:
+                self.logger.debug(f"💾 Saved prediction state: {state['last_prediction_date']}")
+
+        except Exception as e:
+            self.logger.error(f"Failed to save prediction state: {e}", exc_info=True)
 
     async def run(self):
         """
@@ -406,6 +488,9 @@ class SimplifiedWeatherStrategy(Strategy):
 
         # Update active positions for frontend
         self._update_frontend_positions()
+
+        # Save persistent state to prevent duplicate bets on restart
+        self._save_prediction_state()
 
     async def _run_ensemble_prediction(self) -> Optional[Tuple[float, float, str]]:
         """
