@@ -46,38 +46,47 @@ class SimplifiedWeatherStrategy(Strategy):
         self,
         location: str = "DEN",
         prediction_hour: int = 11,  # 11 AM
+        prediction_window_end: int = 16,  # 4 PM (latest hour to allow predictions)
         nws_poll_interval_seconds: int = 300,  # 5 minutes
+        portfolio_update_interval_seconds: int = 900,  # 15 minutes for MTM updates
         min_ev: float = 0.01,  # Minimum EV to consider trade (1¢ per $1)
         rel_margin: float = 0.02,  # Model prob must exceed market prob by this (2%)
         kelly_frac: float = 0.5,  # Fraction of full Kelly (0.5 = half-Kelly)
         f_cap: float = 0.02,  # Max fraction of bankroll per trade (2%)
         enable_market_normalization: bool = False,  # Normalize market probs (default OFF)
         max_bet_per_market_cents: int = 200,  # Hard cap per market ($2)
+        take_profit_cents: int = 15,  # Auto take-profit at +X cents (default 15¢)
         verbosity: int = 1
     ):
         """
         Args:
             location: Location code (e.g., "DEN" for Denver)
             prediction_hour: Hour of day to run prediction (0-23, default 11 = 11 AM)
+            prediction_window_end: Latest hour to allow predictions (default 16 = 4 PM)
             nws_poll_interval_seconds: Seconds between NWS polls (default 300 = 5 min)
+            portfolio_update_interval_seconds: Seconds between portfolio MTM updates (default 900 = 15 min)
             min_ev: Minimum expected value to place trade (e.g., 0.01 = 1¢ per $1)
             rel_margin: Model prob must exceed market reference prob by this amount
             kelly_frac: Fraction of full Kelly to use (0.5 = half-Kelly recommended)
             f_cap: Max fraction of bankroll per single trade (e.g., 0.02 = 2%)
             enable_market_normalization: If True, normalize market probs for rel_margin check
             max_bet_per_market_cents: Hard dollar cap per market
+            take_profit_cents: Auto sell at entry_price + X cents (default 15¢)
             verbosity: Logging level (0=minimal, 1=normal, 2=verbose)
         """
         super().__init__()
         self.location = location
         self.prediction_hour = prediction_hour
+        self.prediction_window_end = prediction_window_end
         self.nws_poll_interval = nws_poll_interval_seconds
+        self.portfolio_update_interval = portfolio_update_interval_seconds
         self.min_ev = min_ev
         self.rel_margin = rel_margin
         self.kelly_frac = kelly_frac
         self.f_cap = f_cap
         self.enable_market_normalization = enable_market_normalization
         self.max_bet_per_market_cents = max_bet_per_market_cents
+        self.take_profit_cents = take_profit_cents
         self.verbosity = verbosity
 
         # State
@@ -86,6 +95,7 @@ class SimplifiedWeatherStrategy(Strategy):
         self.target_date: Optional[str] = None
         self.active_positions: Dict[str, dict] = {}  # ticker -> position data
         self.integer_pmf: Dict[int, float] = {}  # k -> P(K=k)
+        self.last_portfolio_update: float = 0  # Timestamp of last MTM update
 
         # Paths
         self.project_root = Path(__file__).parent.parent.parent.parent.parent
@@ -106,13 +116,16 @@ class SimplifiedWeatherStrategy(Strategy):
         config = {
             "location": self.location,
             "prediction_hour": self.prediction_hour,
+            "prediction_window_end": self.prediction_window_end,
             "nws_poll_interval_seconds": self.nws_poll_interval,
+            "portfolio_update_interval_seconds": self.portfolio_update_interval,
             "min_ev": self.min_ev,
             "rel_margin": self.rel_margin,
             "kelly_frac": self.kelly_frac,
             "f_cap": self.f_cap,
             "enable_market_normalization": self.enable_market_normalization,
             "max_bet_per_market_cents": self.max_bet_per_market_cents,
+            "take_profit_cents": self.take_profit_cents,
         }
         self.frontend_logger.update_config(config)
 
@@ -125,15 +138,17 @@ class SimplifiedWeatherStrategy(Strategy):
         if self.ctx.verbosity >= 1:
             self.logger.info(
                 f"🤖 Simplified Weather Bot Started. "
-                f"Will run prediction at {self.prediction_hour}:00 and monitor throughout day."
+                f"Will run prediction at {self.prediction_hour}:00-{self.prediction_window_end}:00 window "
+                f"and monitor throughout day."
             )
 
-        # Run two concurrent tasks
+        # Run three concurrent tasks
         prediction_task = asyncio.create_task(self._daily_prediction_loop())
         monitoring_task = asyncio.create_task(self._monitoring_loop())
+        portfolio_task = asyncio.create_task(self._portfolio_monitoring_loop())
 
         try:
-            await asyncio.gather(prediction_task, monitoring_task)
+            await asyncio.gather(prediction_task, monitoring_task, portfolio_task)
         except asyncio.CancelledError:
             self.logger.info("Strategy cancelled.")
         except Exception as e:
@@ -143,6 +158,9 @@ class SimplifiedWeatherStrategy(Strategy):
         """
         Waits until prediction hour each day, then runs prediction and places bets.
         Uses Denver time (MST/MDT) since weather is in Denver.
+
+        Trading window enforced: only runs between prediction_hour and prediction_window_end.
+        Automatically runs again next day after midnight.
         """
         while self.running:
             try:
@@ -158,21 +176,34 @@ class SimplifiedWeatherStrategy(Strategy):
                 current_time = datetime.now(denver_tz)
                 current_hour = current_time.hour
 
-                # Check if we should run prediction
-                should_run = (
+                # Check if we're within trading window
+                in_trading_window = (
                     current_hour >= self.prediction_hour and
-                    not self.prediction_run_today
+                    current_hour < self.prediction_window_end
                 )
+
+                # Check if we should run prediction
+                should_run = in_trading_window and not self.prediction_run_today
 
                 if should_run:
                     self.logger.info(f"⏰ {current_hour}:00 MST - Running daily prediction...")
                     await self._run_prediction_and_place_bets()
                     self.prediction_run_today = True
+                    self.logger.info(
+                        f"✅ Prediction complete. Trading window closes at {self.prediction_window_end}:00 MST"
+                    )
+                elif not in_trading_window and current_hour < 23 and self.prediction_run_today:
+                    # Outside window, already ran today
+                    if self.ctx.verbosity >= 2:
+                        self.logger.debug(
+                            f"⏸️  Outside trading window ({self.prediction_hour}:00-{self.prediction_window_end}:00). "
+                            f"Already ran prediction today."
+                        )
 
-                # Reset flag at midnight Denver time
+                # Reset flag at midnight Denver time (prepares for next day)
                 if current_hour == 0 and self.prediction_run_today:
                     self.prediction_run_today = False
-                    self.logger.info("🌅 New day (Denver time) - reset prediction flag")
+                    self.logger.info("🌅 New day (Denver time) - ready for next prediction")
 
                 # Sleep for 1 minute before checking again
                 await asyncio.sleep(60)
@@ -193,6 +224,138 @@ class SimplifiedWeatherStrategy(Strategy):
             except Exception as e:
                 self.logger.error(f"Monitoring loop error: {e}", exc_info=True)
                 await asyncio.sleep(30)
+
+    async def _portfolio_monitoring_loop(self):
+        """
+        Periodically updates mark-to-market portfolio value and unrealized P&L.
+        Logs portfolio summary for transparency.
+        """
+        while self.running:
+            try:
+                current_time = time.time()
+
+                # Only update if we have positions and enough time has passed
+                if (self.active_positions and
+                    current_time - self.last_portfolio_update >= self.portfolio_update_interval):
+
+                    await self._update_portfolio_mtm()
+                    self.last_portfolio_update = current_time
+
+                # Sleep for 60 seconds before checking again
+                await asyncio.sleep(60)
+
+            except Exception as e:
+                self.logger.error(f"Portfolio monitoring error: {e}", exc_info=True)
+                await asyncio.sleep(60)
+
+    async def _update_portfolio_mtm(self):
+        """
+        Query current market prices and calculate mark-to-market portfolio value.
+        Logs detailed portfolio summary.
+        """
+        if not self.active_positions:
+            return
+
+        try:
+            # Get all tickers we hold
+            tickers = list(self.active_positions.keys())
+
+            # Query current market prices from Kalshi
+            total_cost = 0
+            total_current_value = 0
+            total_unrealized_pnl = 0
+            position_details = []
+
+            for ticker in tickers:
+                pos_data = self.active_positions[ticker]
+                entry_price = pos_data["entry_price"]
+                count = pos_data["count"]
+                side = pos_data["side"]
+                entry_time = pos_data["entry_time"]
+
+                # Calculate cost basis
+                cost = entry_price * count
+
+                # Get current market price
+                try:
+                    market = await self.ctx.client.get_market(ticker=ticker)
+
+                    # Use bid price (what we could sell for)
+                    if side == "yes":
+                        current_price = market.get("yes_bid", entry_price)
+                    else:
+                        current_price = market.get("no_bid", entry_price)
+
+                    # If no bid available, fall back to mid price
+                    if current_price is None:
+                        yes_price = market.get("yes_price", 0)
+                        no_price = market.get("no_price", 0)
+                        current_price = yes_price if side == "yes" else no_price
+
+                except Exception as e:
+                    if self.ctx.verbosity >= 2:
+                        self.logger.warning(f"Could not fetch price for {ticker}: {e}")
+                    current_price = entry_price  # Fallback to entry price
+
+                # Calculate current value and P&L
+                current_value = current_price * count
+                unrealized_pnl = current_value - cost
+
+                total_cost += cost
+                total_current_value += current_value
+                total_unrealized_pnl += unrealized_pnl
+
+                position_details.append({
+                    "ticker": ticker,
+                    "side": side,
+                    "count": count,
+                    "entry_price": entry_price,
+                    "current_price": current_price,
+                    "cost_cents": cost,
+                    "value_cents": current_value,
+                    "unrealized_pnl_cents": unrealized_pnl,
+                    "pnl_pct": (unrealized_pnl / cost * 100) if cost > 0 else 0,
+                    "hold_time_hours": (time.time() - entry_time) / 3600
+                })
+
+            # Log portfolio summary
+            if self.ctx.verbosity >= 1:
+                self.logger.info("=" * 60)
+                self.logger.info("📊 PORTFOLIO SUMMARY (Mark-to-Market)")
+                self.logger.info("=" * 60)
+                self.logger.info(f"Total Positions: {len(position_details)}")
+                self.logger.info(f"Total Cost:      ${total_cost / 100:.2f}")
+                self.logger.info(f"Current Value:   ${total_current_value / 100:.2f}")
+                self.logger.info(f"Unrealized P&L:  ${total_unrealized_pnl / 100:+.2f} ({(total_unrealized_pnl/total_cost*100) if total_cost > 0 else 0:+.1f}%)")
+                self.logger.info("-" * 60)
+
+                for pos in position_details:
+                    self.logger.info(
+                        f"{pos['ticker'][:25]:25s} | {pos['side']:3s} | "
+                        f"{pos['count']:3d} @ {pos['entry_price']:2d}¢ → {pos['current_price']:2d}¢ | "
+                        f"P&L: ${pos['unrealized_pnl_cents']/100:+.2f} ({pos['pnl_pct']:+.1f}%) | "
+                        f"{pos['hold_time_hours']:.1f}h"
+                    )
+                self.logger.info("=" * 60)
+
+            # Update frontend with MTM data
+            positions_with_mtm = []
+            for pos in position_details:
+                positions_with_mtm.append({
+                    "ticker": pos["ticker"],
+                    "side": pos["side"],
+                    "threshold": self.active_positions[pos["ticker"]]["threshold"],
+                    "entry_price": pos["entry_price"],
+                    "entry_time": self.active_positions[pos["ticker"]]["entry_time"],
+                    "count": pos["count"],
+                    "current_price": pos["current_price"],
+                    "unrealized_pnl_cents": pos["unrealized_pnl_cents"]
+                })
+
+            self.frontend_logger.update_active_positions(positions_with_mtm)
+
+        except Exception as e:
+            self.logger.error(f"Failed to update portfolio MTM: {e}", exc_info=True)
 
     async def _run_prediction_and_place_bets(self):
         """
@@ -819,7 +982,8 @@ class SimplifiedWeatherStrategy(Strategy):
         }
 
         # Step 11: Place order (respects dry_run mode in signal())
-        sell_price = min(99, best_price_cents + 15)
+        # Auto take-profit at entry + take_profit_cents (configurable)
+        sell_price = min(99, best_price_cents + self.take_profit_cents)
         await self.signal(
             ticker,
             side=best_side,
@@ -832,8 +996,8 @@ class SimplifiedWeatherStrategy(Strategy):
         """
         Poll NWS and exit positions if temp crosses thresholds.
 
-        NOTE: For integer set markets, threshold monitoring is approximate.
-        We use representative threshold stored during position entry.
+        Uses proper integer set evaluation to determine if markets are impossible.
+        Provides advisory logging for transparency.
         """
         if not self.active_positions:
             return
@@ -846,30 +1010,77 @@ class SimplifiedWeatherStrategy(Strategy):
         # Log observation for frontend
         self.frontend_logger.log_observation(current_temp)
 
-        if self.ctx.verbosity >= 2:
-            self.logger.info(f"🌡️  Current temp: {current_temp:.1f}°F")
+        # Round current temp to integer for evaluation
+        current_temp_int = int(round(current_temp))
 
-        # Check for threshold crosses
-        # For range markets, we exit YES positions when temp clearly exceeds range
+        if self.ctx.verbosity >= 2:
+            self.logger.info(f"🌡️  Current temp: {current_temp:.1f}°F (rounded: {current_temp_int}°F)")
+
+        # Evaluate each position using integer set logic
         positions_to_exit = []
+        impossible_markets = []
+
         for ticker, pos_data in self.active_positions.items():
-            threshold = pos_data["threshold"]
             side = pos_data["side"]
 
-            # Conservative exit: only exit YES if temp significantly crosses threshold
-            # This is approximate for range markets
-            if side == "yes" and current_temp >= threshold + 1:
-                positions_to_exit.append((ticker, current_temp, threshold, pos_data))
+            # Parse market to integer set
+            market_integers = self._parse_market_to_integers(ticker, "")
 
-        # Exit positions
-        for ticker, current_temp, threshold, pos_data in positions_to_exit:
-            if self.ctx.verbosity >= 1:
+            if market_integers is None:
+                # Can't parse, use fallback threshold logic
+                threshold = pos_data["threshold"]
+                if side == "yes" and current_temp >= threshold + 1:
+                    positions_to_exit.append((ticker, current_temp, "threshold", pos_data))
+                continue
+
+            # Evaluate if position is mathematically impossible now
+            # For YES: market is impossible if current_temp_int NOT in market_integers
+            # For NO: market is impossible if current_temp_int IS in market_integers
+
+            is_impossible = False
+            reason = ""
+
+            if side == "yes":
+                # YES wins if final temp in market_integers
+                # If current temp already outside range, YES cannot win
+                if current_temp_int not in market_integers:
+                    max_temp_in_range = max(market_integers) if market_integers else 0
+                    if current_temp_int > max_temp_in_range:
+                        is_impossible = True
+                        reason = f"Temp {current_temp_int}°F already exceeds max in range ({max_temp_in_range}°F)"
+
+            else:  # side == "no"
+                # NO wins if final temp NOT in market_integers
+                # If current temp already in range, NO cannot win (temp won't drop out)
+                if current_temp_int in market_integers and current_temp >= 40:
+                    # Only exit if temp is reasonably high (avoid false exits early in day)
+                    is_impossible = True
+                    reason = f"Temp {current_temp_int}°F already in market range"
+
+            if is_impossible:
+                positions_to_exit.append((ticker, current_temp, reason, pos_data))
+                impossible_markets.append({
+                    "ticker": ticker,
+                    "side": side,
+                    "reason": reason
+                })
+
+        # Log advisory message if any markets are impossible
+        if impossible_markets and self.ctx.verbosity >= 1:
+            self.logger.info("⚠️  IMPOSSIBLE MARKETS DETECTED:")
+            for mkt in impossible_markets:
                 self.logger.info(
-                    f"🚨 THRESHOLD CROSSED: {ticker} - "
-                    f"Temp {current_temp:.1f}°F >> {threshold}°F - SELLING"
+                    f"   {mkt['ticker']} {mkt['side'].upper()}: {mkt['reason']}"
                 )
 
-            await self._exit_position(ticker, pos_data, "THRESHOLD_CROSSED")
+        # Exit positions
+        for ticker, current_temp, reason, pos_data in positions_to_exit:
+            if self.ctx.verbosity >= 1:
+                self.logger.info(
+                    f"🚨 AUTO-EXIT: {ticker} - {reason} - SELLING"
+                )
+
+            await self._exit_position(ticker, pos_data, "IMPOSSIBLE_MARKET")
 
         # Update frontend positions
         if positions_to_exit:
