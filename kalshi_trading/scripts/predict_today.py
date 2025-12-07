@@ -11,6 +11,15 @@ This script:
 To run at any point during the day to predict today's high.
 """
 
+# IMPORTANT: Set threading environment variables BEFORE any imports
+# This prevents PyTorch/MKL threading conflicts that can cause hangs
+import os
+os.environ['OMP_NUM_THREADS'] = '1'
+os.environ['MKL_NUM_THREADS'] = '1'
+os.environ['OPENBLAS_NUM_THREADS'] = '1'
+os.environ['VECLIB_MAXIMUM_THREADS'] = '1'
+os.environ['NUMEXPR_NUM_THREADS'] = '1'
+
 import sys
 from pathlib import Path
 import pickle
@@ -535,6 +544,8 @@ def load_base_models():
                 dim_feedforward=config.get('dim_feedforward', 128),
                 dropout=config.get('dropout', 0.1)
             )
+
+            # Load weights and set to eval mode
             model.load_state_dict(checkpoint['model_state_dict'])
             model.eval()
 

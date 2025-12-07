@@ -7,3 +7,4 @@ logs/
 data/
 .ipynb_checkpoints/
 .claude/
+frontend_data/

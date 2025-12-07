@@ -19,7 +19,7 @@ from src.strategies import SimplifiedWeatherStrategy
 # - 10 max concurrent positions
 # - Normal verbosity
 bot = Bot(
-    max_exposure_cents=3000,  # $30.00 total capital allocation
+    max_exposure_cents=100,  # $30.00 total capital allocation
     max_position_count=10,
     verbosity=1
 )
