@@ -96,6 +96,8 @@ class SimplifiedWeatherStrategy(Strategy):
         self.active_positions: Dict[str, dict] = {}  # ticker -> position data
         self.integer_pmf: Dict[int, float] = {}  # k -> P(K=k)
         self.last_portfolio_update: float = 0  # Timestamp of last MTM update
+        self.max_temp_today: float = -999.0  # Track max temp seen today
+        self.last_temp_log_time: float = 0  # Timestamp of last temp log
 
         # Paths
         self.project_root = Path(__file__).parent.parent.parent.parent.parent
@@ -452,6 +454,13 @@ class SimplifiedWeatherStrategy(Strategy):
         mu, sigma, target_date = prediction_result
         self.current_prediction = (mu, sigma)
         self.target_date = target_date
+
+        # Reset max temp tracker for new prediction day
+        current_temp = await self._get_current_temperature()
+        if current_temp is not None:
+            self.max_temp_today = current_temp
+            if self.ctx.verbosity >= 1:
+                self.logger.info(f"🌡️  Starting temp: {current_temp:.1f}°F")
 
         self.logger.info(
             f"✅ Prediction: {target_date} → μ={mu:.1f}°F, σ={sigma:.1f}°F"
@@ -1079,12 +1088,22 @@ class SimplifiedWeatherStrategy(Strategy):
 
     async def _check_temperature_thresholds(self):
         """
-        Poll NWS and exit positions if temp crosses thresholds.
+        Poll NWS and exit positions when outcomes become certain.
 
-        Uses proper integer set evaluation to determine if markets are impossible.
-        Provides advisory logging for transparency.
+        Correct logic:
+        - YES positions: Exit if temp EXCEEDS the range upward (YES is impossible)
+        - NO positions: Don't auto-exit (uncertain until EOD unless temp far outside range)
+
+        Market settles on MAX temp for the day, so:
+        - If temp hits 46°F and we have YES on {44,45}: YES is impossible, dump at 1¢
+        - If temp hits 46°F and we have NO on {44,45}: NO won, but hold (will settle at 99¢)
+        - If temp is 45°F (in range): Uncertain - temp might stay or rise further
         """
         if not self.active_positions:
+            # Still update max temp even without positions
+            current_temp = await self._get_current_temperature()
+            if current_temp is not None:
+                self._update_max_temp(current_temp)
             return
 
         # Get current temp
@@ -1092,14 +1111,28 @@ class SimplifiedWeatherStrategy(Strategy):
         if current_temp is None:
             return
 
+        # Update max temp tracker
+        self._update_max_temp(current_temp)
+
         # Log observation for frontend
         self.frontend_logger.log_observation(current_temp)
 
         # Round current temp to integer for evaluation
         current_temp_int = int(round(current_temp))
 
-        if self.ctx.verbosity >= 2:
-            self.logger.info(f"🌡️  Current temp: {current_temp:.1f}°F (rounded: {current_temp_int}°F)")
+        # Log current and max temp every 10 minutes
+        current_time = time.time()
+        if current_time - self.last_temp_log_time >= 600:  # 10 minutes
+            if self.ctx.verbosity >= 1:
+                self.logger.info(
+                    f"🌡️  Current temp: {current_temp:.1f}°F | "
+                    f"Max temp seen today: {self.max_temp_today:.1f}°F"
+                )
+            self.last_temp_log_time = current_time
+        elif self.ctx.verbosity >= 2:
+            self.logger.info(
+                f"🌡️  Current: {current_temp:.1f}°F | Max today: {self.max_temp_today:.1f}°F"
+            )
 
         # Evaluate each position using integer set logic
         positions_to_exit = []
@@ -1112,37 +1145,33 @@ class SimplifiedWeatherStrategy(Strategy):
             market_integers = self._parse_market_to_integers(ticker, "")
 
             if market_integers is None:
-                # Can't parse, use fallback threshold logic
-                threshold = pos_data["threshold"]
-                if side == "yes" and current_temp >= threshold + 1:
-                    positions_to_exit.append((ticker, current_temp, "threshold", pos_data))
+                # Can't parse, skip auto-exit for this market
                 continue
 
-            # Evaluate if position is mathematically impossible now
-            # For YES: market is impossible if current_temp_int NOT in market_integers
-            # For NO: market is impossible if current_temp_int IS in market_integers
-
-            is_impossible = False
+            # Determine if position is certain to lose
+            is_certain_loss = False
             reason = ""
 
             if side == "yes":
                 # YES wins if final temp in market_integers
-                # If current temp already outside range, YES cannot win
-                if current_temp_int not in market_integers:
-                    max_temp_in_range = max(market_integers) if market_integers else 0
-                    if current_temp_int > max_temp_in_range:
-                        is_impossible = True
-                        reason = f"Temp {current_temp_int}°F already exceeds max in range ({max_temp_in_range}°F)"
+                # YES is CERTAIN to lose if current temp exceeds the range upward
+                # (temps don't drop significantly during the day)
+                max_temp_in_range = max(market_integers) if market_integers else -999
+                if current_temp_int > max_temp_in_range:
+                    is_certain_loss = True
+                    reason = f"Temp {current_temp_int}°F exceeded range (max in range: {max_temp_in_range}°F) - YES impossible"
 
             else:  # side == "no"
                 # NO wins if final temp NOT in market_integers
-                # If current temp already in range, NO cannot win (temp won't drop out)
-                if current_temp_int in market_integers and current_temp >= 40:
-                    # Only exit if temp is reasonably high (avoid false exits early in day)
-                    is_impossible = True
-                    reason = f"Temp {current_temp_int}°F already in market range"
+                # Don't auto-exit NO positions based on temp being in range
+                # (temp might rise further and NO could still win)
+                #
+                # We could add logic here to exit if we're CERTAIN NO lost
+                # (e.g., late in day + temp in range + high confidence temp won't rise)
+                # but for now, let NO positions ride
+                pass
 
-            if is_impossible:
+            if is_certain_loss:
                 positions_to_exit.append((ticker, current_temp, reason, pos_data))
                 impossible_markets.append({
                     "ticker": ticker,
@@ -1162,14 +1191,43 @@ class SimplifiedWeatherStrategy(Strategy):
         for ticker, current_temp, reason, pos_data in positions_to_exit:
             if self.ctx.verbosity >= 1:
                 self.logger.info(
-                    f"🚨 AUTO-EXIT: {ticker} - {reason} - SELLING"
+                    f"🚨 AUTO-EXIT: {ticker} - {reason} - DUMPING AT 1¢"
                 )
 
-            await self._exit_position(ticker, pos_data, "IMPOSSIBLE_MARKET")
+            await self._exit_position(ticker, pos_data, "CERTAIN_LOSS")
 
         # Update frontend positions
         if positions_to_exit:
             self._update_frontend_positions()
+
+    def _update_max_temp(self, current_temp: float):
+        """Update max temp seen today and reset at midnight."""
+        from datetime import timezone
+
+        # Check if we need to reset max temp (new day)
+        denver_offset = timedelta(hours=-7)
+        denver_tz = timezone(denver_offset)
+        current_date = datetime.now(denver_tz).date()
+
+        # Reset max temp at midnight (if target_date changed)
+        if self.target_date:
+            try:
+                target_date_obj = datetime.strptime(self.target_date, "%Y-%m-%d").date()
+                if current_date != target_date_obj:
+                    # New day, reset max temp
+                    self.max_temp_today = current_temp
+                    if self.ctx.verbosity >= 1:
+                        self.logger.info(f"🌅 New day detected - resetting max temp to {current_temp:.1f}°F")
+                    return
+            except ValueError:
+                pass
+
+        # Update max temp
+        if current_temp > self.max_temp_today:
+            old_max = self.max_temp_today
+            self.max_temp_today = current_temp
+            if self.ctx.verbosity >= 1 and old_max > -999:
+                self.logger.info(f"🔥 New max temp: {current_temp:.1f}°F (previous: {old_max:.1f}°F)")
 
     async def _exit_position(self, ticker: str, pos_data: dict, exit_reason: str):
         """Exit a position and log to frontend."""
