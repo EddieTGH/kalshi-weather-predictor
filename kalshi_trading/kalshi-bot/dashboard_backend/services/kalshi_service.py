@@ -21,7 +21,8 @@ class KalshiService:
 
     def __init__(self):
         """Initialize Kalshi service."""
-        self.base_url = os.getenv("KALSHI_BASE_URL", "https://demo-api.kalshi.co/trade-api/v2")
+        # Production elections API (same as bot uses)
+        self.base_url = os.getenv("KALSHI_BASE_URL", "https://api.elections.kalshi.com/trade-api/v2")
 
     async def _get_client_for_user(self, user_id: UUID) -> KalshiClient:
         """
