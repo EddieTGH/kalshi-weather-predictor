@@ -8,16 +8,18 @@ from datetime import datetime, timedelta
 class ForecastManager:
     """Manages fetching and caching of NOAA forecast data."""
 
-    def __init__(self, station_lat=39.8561, station_lon=-104.6737):
+    def __init__(self, station_lat=39.8561, station_lon=-104.6737, station_id="KDEN"):
         """
         Initialize forecast manager.
 
         Args:
             station_lat: Latitude of the station (KDEN default)
             station_lon: Longitude of the station (KDEN default)
+            station_id: NWS station identifier (KDEN for Denver International)
         """
         self.station_lat = station_lat
         self.station_lon = station_lon
+        self.station_id = station_id
         self.forecast_data = {}
         self.last_fetch_time = None
         self.refresh_interval_hours = 2
@@ -126,3 +128,45 @@ class ForecastManager:
             print(f"  {dt.strftime('%Y-%m-%d %I:%M %p MST')}: {temp:.1f}°F")
 
         print("=" * 80 + "\n")
+
+    def get_current_observation(self):
+        """
+        Get current weather observation from NWS station.
+
+        Returns:
+            dict: Observation data with keys:
+                - temperature_f: Current temperature in Fahrenheit
+                - timestamp: Observation timestamp as datetime
+                - raw_data: Full observation response
+            Returns None if observation fetch fails
+        """
+        try:
+            # Fetch latest observation from station
+            obs_url = f"https://api.weather.gov/stations/{self.station_id}/observations/latest"
+            response = requests.get(obs_url)
+            response.raise_for_status()
+            data = response.json()
+
+            # Extract temperature (in Celsius, need to convert)
+            properties = data.get('properties', {})
+            temp_c = properties.get('temperature', {}).get('value')
+
+            if temp_c is None:
+                return None
+
+            # Convert to Fahrenheit
+            temp_f = (temp_c * 9/5) + 32
+
+            # Extract timestamp
+            timestamp_str = properties.get('timestamp')
+            timestamp = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00')) if timestamp_str else None
+
+            return {
+                'temperature_f': temp_f,
+                'timestamp': timestamp,
+                'raw_data': data
+            }
+
+        except Exception as e:
+            print(f"⚠ Error fetching observation: {e}")
+            return None

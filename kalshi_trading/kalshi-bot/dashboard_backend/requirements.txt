@@ -1,0 +1,20 @@
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+httpx==0.25.0
+python-jose[cryptography]==3.3.0
+bcrypt==4.1.1
+python-dotenv==1.0.0
+requests==2.31.0
+pydantic>=2.5.0
+
+# PostgreSQL dependencies (optional - only needed for production mode)
+# For Python 3.13+, use psycopg instead of psycopg2-binary
+# Uncomment ONE of the following based on your Python version:
+
+# For Python 3.11-3.12:
+# psycopg2-binary==2.9.9
+# sqlalchemy==2.0.23
+
+# For Python 3.13+:
+psycopg[binary]==3.2.3
+sqlalchemy==2.0.23

@@ -1,0 +1,14 @@
+feature,importance
+temp_max_so_far,0.9408449
+temp_mean_morning,0.011501237
+day_of_year_cos,0.010761211
+month_cos,0.006036498
+temp_trend,0.0052829855
+tmax_lag_1d,0.0046438584
+tmax_lag_2d,0.004513852
+day_of_year_sin,0.0041199652
+month_sin,0.0035283053
+tmax_lag_3d,0.0024151434
+temp_std_morning,0.0023077556
+temp_min_morning,0.002178259
+num_obs_morning,0.0018660637

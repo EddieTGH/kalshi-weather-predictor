@@ -1,0 +1,71 @@
+================================================================================
+ENSEMBLE WEATHER PREDICTION MODEL - FINAL TEST RESULTS
+================================================================================
+Generated: 2025-12-05 19:43:16
+Test Set Size: 164 samples
+
+================================================================================
+BASE MODEL PERFORMANCE (TEST SET)
+================================================================================
+
+transformer:
+  MAE:  1.002°F
+  RMSE: 1.374°F
+  R²:   0.9897
+
+enhanced_xgb:
+  MAE:  1.551°F
+  RMSE: 1.838°F
+  R²:   0.9816
+
+Best Base Model: transformer
+  MAE: 1.002°F
+
+================================================================================
+ENSEMBLE MODEL PERFORMANCE (TEST SET)
+================================================================================
+
+Ensemble Type: weighted
+Configuration: equal
+
+Test Metrics:
+  MAE:  1.067°F
+  RMSE: 1.299°F
+  R²:   0.9908
+
+Predictive Distribution:
+  Mean Uncertainty (σ): 1.347°F
+  Median Uncertainty:   1.210°F
+
+Learned Ensemble Weights:
+  enhanced_xgb        : 0.5000
+  transformer         : 0.5000
+
+================================================================================
+IMPROVEMENT ANALYSIS
+================================================================================
+
+Ensemble vs Best Base Model (transformer):
+  MAE Improvement:  -6.54%
+  RMSE Improvement: +5.46%
+
+Ensemble vs Individual Base Models:
+  vs enhanced_xgb        : +31.17% MAE improvement
+  vs transformer         : -6.54% MAE improvement
+
+================================================================================
+SUMMARY
+================================================================================
+
+⚠ Best base model slightly outperforms ensemble
+  Difference: 6.54%
+
+Key Advantages of Ensemble:
+  • Provides uncertainty estimates (σ) for risk assessment
+  • More robust to individual model failures
+  • Combines complementary strengths of base models
+  • Calibrated probabilities for Kalshi market prediction
+
+================================================================================
+END OF REPORT
+================================================================================

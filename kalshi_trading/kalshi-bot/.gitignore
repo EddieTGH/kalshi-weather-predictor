@@ -1,0 +1,10 @@
+__pycache__/
+.env
+.demo_env
+secrets/
+.DS_Store
+logs/
+data/
+.ipynb_checkpoints/
+.claude/
+frontend_data/
