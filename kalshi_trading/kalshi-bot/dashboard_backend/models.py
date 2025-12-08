@@ -160,3 +160,81 @@ class SuccessResponse(BaseModel):
     """Standard success response."""
     message: str
     data: Optional[Any] = None
+
+
+# ============================================================================
+# Bot Execution Models
+# ============================================================================
+
+class BotExecutionRequest(BaseModel):
+    """Request body for running the trading bot on-demand."""
+    # Execution mode
+    simulation_mode: bool = Field(default=True, description="If True, simulate orders without placing them")
+
+    # Bot parameters
+    max_exposure_cents: int = Field(default=3000, ge=100, le=100000, description="Max total capital at risk in cents")
+    max_position_count: int = Field(default=10, ge=1, le=50, description="Max number of concurrent positions")
+    verbosity: int = Field(default=1, ge=0, le=2, description="Log verbosity level")
+
+    # Strategy parameters
+    location: str = Field(default="DEN", description="Location code (e.g., DEN for Denver)")
+    prediction_hour: int = Field(default=11, ge=0, le=23, description="Hour to run prediction")
+    prediction_window_end: int = Field(default=16, ge=0, le=23, description="Latest hour to allow predictions")
+    min_ev: float = Field(default=0.01, ge=0, le=1, description="Minimum EV to place trade")
+    rel_margin: float = Field(default=0.02, ge=0, le=1, description="Model prob must exceed market by this")
+    kelly_frac: float = Field(default=0.5, ge=0.1, le=1, description="Fraction of full Kelly")
+    f_cap: float = Field(default=0.02, ge=0.01, le=1.0, description="Max fraction of bankroll per trade")
+    enable_market_normalization: bool = Field(default=False, description="Normalize market probs")
+    max_bet_per_market_cents: int = Field(default=200, ge=10, le=10000, description="Hard cap per market")
+    take_profit_cents: int = Field(default=15, ge=1, le=100, description="Auto take-profit at +X cents")
+
+
+class BotExecutionBet(BaseModel):
+    """Details of a single bet placed by the bot."""
+    ticker: str
+    side: str  # "yes" or "no"
+    market_integers: List[int]
+    model_prob: float
+    market_prob: float
+    ev: float
+    kelly_fraction: float
+    count: int
+    price_cents: int
+    total_cost_cents: int
+    success: bool
+    error: Optional[str] = None
+
+
+class BotExecutionResponse(BaseModel):
+    """Response from bot execution."""
+    success: bool
+    message: str
+    simulation_mode: bool = Field(..., description="Whether this was a simulation or real execution")
+
+    # Prediction details
+    target_date: str
+    mu: float = Field(..., description="Predicted mean temperature (°F)")
+    sigma: float = Field(..., description="Standard deviation (°F)")
+    range_95_low: float = Field(..., description="95% confidence interval lower bound")
+    range_95_high: float = Field(..., description="95% confidence interval upper bound")
+
+    # Market evaluation
+    markets_found: int
+    markets_evaluated: int
+
+    # Betting results
+    bets_attempted: int
+    bets_successful: int
+    bets_failed: int
+    total_capital_deployed_cents: int
+
+    # Bet details
+    bets: List[BotExecutionBet]
+
+    # Execution logs
+    logs: List[str] = Field(default_factory=list, description="Execution logs from bot")
+
+    # Additional info
+    execution_time_seconds: float
+    timestamp: str
+    error: Optional[str] = None

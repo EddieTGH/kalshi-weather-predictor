@@ -133,13 +133,51 @@ export const observationsAPI = {
 /**
  * Positions API.
  */
+export interface Position {
+  ticker: string;
+  market_title: string;
+  side: 'yes' | 'no';
+  contracts: number;
+  last_price: number;
+  avg_price: number;
+  cost: number;
+  payout_if_right: number;
+  market_value: number;
+  unrealized_pnl: number;
+  realized_pnl: number;
+  total_pnl: number;
+  total_return_pct: number;
+  status: string;
+}
+
+export interface RestingOrder {
+  ticker: string;
+  market_title: string;
+  side: 'yes' | 'no';
+  action: 'buy' | 'sell';
+  count: number;
+  remaining_count: number;
+  order_price: number;
+  total_cost: number;
+  last_price: number;
+  yes_bid: number;
+  yes_ask: number;
+  no_bid: number;
+  no_ask: number;
+  status: string;
+  order_id: string;
+  created_time: string;
+}
+
 export const positionsAPI = {
-  getActive: async () => {
-    return apiRequest<{ positions: any[] }>('/api/positions/active');
+  getActivePositions: async () => {
+    const response = await apiRequest<{ positions: Position[] }>('/api/positions/active');
+    return response.positions;
   },
 
-  getResting: async () => {
-    return apiRequest<{ orders: any[] }>('/api/positions/resting');
+  getRestingOrders: async () => {
+    const response = await apiRequest<{ orders: RestingOrder[] }>('/api/positions/resting');
+    return response.orders;
   },
 };
 
@@ -178,5 +216,71 @@ export const logsAPI = {
 
   getInfo: async () => {
     return apiRequest<any>('/api/logs/info');
+  },
+};
+
+/**
+ * Bot Execution API.
+ */
+export interface BotExecutionRequest {
+  simulation_mode?: boolean;
+  max_exposure_cents?: number;
+  max_position_count?: number;
+  verbosity?: number;
+  location?: string;
+  prediction_hour?: number;
+  prediction_window_end?: number;
+  min_ev?: number;
+  rel_margin?: number;
+  kelly_frac?: number;
+  f_cap?: number;
+  enable_market_normalization?: boolean;
+  max_bet_per_market_cents?: number;
+  take_profit_cents?: number;
+}
+
+export interface BotExecutionBet {
+  ticker: string;
+  side: string;
+  market_integers: number[];
+  model_prob: number;
+  market_prob: number;
+  ev: number;
+  kelly_fraction: number;
+  count: number;
+  price_cents: number;
+  total_cost_cents: number;
+  success: boolean;
+  error?: string;
+}
+
+export interface BotExecutionResponse {
+  success: boolean;
+  message: string;
+  simulation_mode: boolean;
+  target_date: string;
+  mu: number;
+  sigma: number;
+  range_95_low: number;
+  range_95_high: number;
+  markets_found: number;
+  markets_evaluated: number;
+  bets_attempted: number;
+  bets_successful: number;
+  bets_failed: number;
+  total_capital_deployed_cents: number;
+  bets: BotExecutionBet[];
+  logs: string[];
+  execution_time_seconds: number;
+  timestamp: string;
+  error?: string;
+}
+
+export const botAPI = {
+  execute: async (params: BotExecutionRequest) => {
+    return apiRequest<BotExecutionResponse>('/api/bot/execute', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   },
 };

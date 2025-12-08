@@ -16,7 +16,7 @@ import { positionsAPI } from '@/lib/api';
 export function PositionsTable() {
   const { data, error, isLoading } = useSWR(
     '/positions/active',
-    () => positionsAPI.getActive(),
+    () => positionsAPI.getActivePositions(),
     { refreshInterval: 15000 } // Refresh every 15 seconds
   );
 
@@ -46,7 +46,7 @@ export function PositionsTable() {
     );
   }
 
-  const positions = data?.positions || [];
+  const positions = data || [];
 
   return (
     <Card>
