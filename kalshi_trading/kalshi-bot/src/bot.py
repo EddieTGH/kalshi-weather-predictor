@@ -103,12 +103,17 @@ class Bot:
         """
         Setup logging to file and console.
         """
+        # Use absolute path based on this file's location
+        bot_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        log_path = os.path.join(bot_dir, 'logs', 'bot.log')
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        
         logging.basicConfig(
             level=logging.INFO,
             format='%(asctime)s [%(name)s] %(levelname)s: %(message)s',
             datefmt='%H:%M:%S',
             handlers=[
-                logging.FileHandler('logs/bot.log'),
+                logging.FileHandler(log_path),
                 logging.StreamHandler()
             ]
         )
