@@ -36,5 +36,6 @@ bot.add(PennyPicker(
     max_hours=24
 ))
 
-# Run
-bot.run()
+# Run only if executed directly (not imported)
+if __name__ == "__main__":
+    bot.run()
