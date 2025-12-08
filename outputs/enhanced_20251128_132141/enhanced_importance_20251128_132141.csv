@@ -1,0 +1,16 @@
+feature,importance
+forecast_high,0.8670554
+temp_max_so_far,0.11149743
+dwpf_max,0.0026424434
+day_of_year_cos,0.0016278297
+temp_trend,0.0014559582
+day_of_year_sin,0.0012178472
+p01i_sum,0.0012143735
+tmax_lag_1d,0.0011407749
+temp_mean_morning,0.0011021062
+temp_std_morning,0.0009854968
+forecast_low,0.0008958873
+sknt_max,0.0008444157
+tmax_lag_3d,0.0008191148
+tmax_lag_2d,0.00081334537
+forecast_precip,0.0008033286

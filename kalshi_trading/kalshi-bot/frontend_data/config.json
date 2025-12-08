@@ -1,0 +1,18 @@
+{
+  "timestamp": 1765141925.263881,
+  "iso_time": "2025-12-07T16:12:05.263882",
+  "config": {
+    "location": "DEN",
+    "prediction_hour": 11,
+    "prediction_window_end": 16,
+    "nws_poll_interval_seconds": 300,
+    "portfolio_update_interval_seconds": 900,
+    "min_ev": 0.01,
+    "rel_margin": 0.02,
+    "kelly_frac": 0.5,
+    "f_cap": 0.02,
+    "enable_market_normalization": false,
+    "max_bet_per_market_cents": 200,
+    "take_profit_cents": 15
+  }
+}

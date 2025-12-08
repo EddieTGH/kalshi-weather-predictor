@@ -1,0 +1,2 @@
+Model,MAE,RMSE,R2,Mean_Error,Underestimates,Overestimates,N_Test,Sequence_Hours,Features
+Temporal Transformer,3.783568335742485,4.525089626436012,0.8880177204290624,3.0614972230864734,21,143,164,12,7
