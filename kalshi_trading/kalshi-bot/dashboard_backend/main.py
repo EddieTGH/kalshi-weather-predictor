@@ -15,7 +15,9 @@ from models import (
     Prediction,
     Signal,
     Observation,
-    SuccessResponse
+    SuccessResponse,
+    BotExecutionRequest,
+    BotExecutionResponse
 )
 from database import db
 from auth import verify_password, create_access_token
@@ -25,6 +27,7 @@ from services.nws_service import nws_service
 from services.kalshi_service import kalshi_service
 from services.pnl_service import pnl_service
 from services.log_service import log_service
+from services.bot_execution_service import bot_execution_service
 
 
 # Initialize FastAPI app
@@ -451,6 +454,45 @@ async def get_log_file_info():
     """
     info = log_service.get_log_file_info()
     return info
+
+
+# ============================================================================
+# Bot Execution Endpoint
+# ============================================================================
+
+@app.post(
+    "/api/bot/execute",
+    response_model=BotExecutionResponse,
+    dependencies=[Depends(get_current_user_from_token)]
+)
+async def execute_bot(
+    request: BotExecutionRequest,
+    current_user = Depends(get_current_user_from_token)
+):
+    """
+    Execute the trading bot on-demand with custom parameters.
+
+    This endpoint:
+    1. Runs the prediction model to forecast today's high temperature
+    2. Fetches available weather markets from Kalshi
+    3. Evaluates markets based on expected value and Kelly criterion
+    4. Places bets on markets that meet the criteria
+    5. Returns detailed execution results
+
+    Requires authentication. Only executes for the authenticated user's account.
+    """
+    # Get Kalshi client for this user
+    # Note: kalshi_service will create a client based on user credentials
+    client = await kalshi_service.get_client(current_user.id)
+
+    # Execute bot
+    result = await bot_execution_service.execute_bot(
+        request=request,
+        kalshi_client=client,
+        user_id=str(current_user.id)
+    )
+
+    return result
 
 
 # ============================================================================

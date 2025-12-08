@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SWRConfig } from 'swr';
 import { isAuthenticated } from '@/lib/auth';
@@ -11,18 +11,27 @@ import { PnLCard } from '@/components/dashboard/PnLCard';
 import { PositionsTable } from '@/components/dashboard/PositionsTable';
 import { SignalsTable } from '@/components/dashboard/SignalsTable';
 import { LogsViewer } from '@/components/dashboard/LogsViewer';
+import { BotExecutionForm } from '@/components/dashboard/BotExecutionForm';
+import { PositionsTabs } from '@/components/dashboard/PositionsTabs';
 
 // SWR fetcher function
 const fetcher = () => {};
 
 export default function Home() {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     if (!isAuthenticated()) {
       router.push('/login');
     }
   }, [router]);
+
+  // Prevent hydration mismatch by not rendering until client-side
+  if (!mounted) {
+    return null;
+  }
 
   if (!isAuthenticated()) {
     return null;
@@ -33,6 +42,16 @@ export default function Home() {
       <div className="min-h-screen bg-gray-50">
         <Header />
         <main className="container mx-auto px-4 py-8 space-y-8">
+          {/* Bot Execution Form */}
+          <div className="grid grid-cols-1 gap-6">
+            <BotExecutionForm />
+          </div>
+
+          {/* Positions Tabs */}
+          <div className="grid grid-cols-1 gap-6">
+            <PositionsTabs />
+          </div>
+
           {/* Top Row: Current Data */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <ObservationCard />
