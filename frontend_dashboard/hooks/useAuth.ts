@@ -30,11 +30,8 @@ export function useAuth() {
     setError(null);
 
     try {
-      // Hash password with bcrypt
-      const passwordHash = await hashPassword(password);
-
-      // Call login API
-      const response = await authAPI.login(username, passwordHash);
+      // Call login API (send plain password)
+      const response = await authAPI.login(username, password);
 
       // Store token
       setToken(response.access_token);

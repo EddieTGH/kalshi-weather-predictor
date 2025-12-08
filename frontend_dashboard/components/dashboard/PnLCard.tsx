@@ -29,7 +29,7 @@ export function PnLCard() {
       <Card>
         <CardHeader>
           <CardTitle>P&L Summary</CardTitle>
-        </CardContent>
+        </CardHeader>
         <CardContent>
           <div className="text-destructive text-sm">Failed to load P&L data</div>
         </CardContent>
