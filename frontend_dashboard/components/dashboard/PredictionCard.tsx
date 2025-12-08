@@ -8,7 +8,12 @@ export function PredictionCard() {
   const { data, error, isLoading } = useSWR(
     '/predictions/latest',
     () => predictionsAPI.getLatest(),
-    { refreshInterval: 60000 } // Refresh every 60 seconds
+    {
+      refreshInterval: 60000, // Refresh every 60 seconds
+      revalidateOnFocus: false, // Don't refetch on window focus
+      revalidateOnReconnect: false, // Don't refetch on reconnect
+      dedupingInterval: 10000, // Prevent duplicate requests within 10 seconds
+    }
   );
 
   if (isLoading) {

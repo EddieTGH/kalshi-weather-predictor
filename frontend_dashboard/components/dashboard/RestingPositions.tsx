@@ -10,14 +10,50 @@ export function RestingPositions() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const parseMarketDate = (ticker: string): Date | null => {
+    try {
+      // Extract date from ticker format like "KXHIGHDEN-25DEC06-B47.5"
+      // The date part is "25DEC06" which means 2025-DEC-06
+      const match = ticker.match(/(\d{2})([A-Z]{3})(\d{2})/);
+      if (!match) return null;
+
+      const [, year, monthStr, day] = match;
+      const monthMap: { [key: string]: number } = {
+        JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5,
+        JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11,
+      };
+
+      const month = monthMap[monthStr];
+      if (month === undefined) return null;
+
+      // Convert 2-digit year to 4-digit (assuming 20xx)
+      const fullYear = 2000 + parseInt(year, 10);
+      return new Date(fullYear, month, parseInt(day, 10));
+    } catch {
+      return null;
+    }
+  };
+
   const fetchOrders = async () => {
     try {
       setIsLoading(true);
       setError(null);
       const data = await positionsAPI.getRestingOrders();
-      setOrders(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch resting orders');
+
+      // Filter out markets from previous days
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // Start of today
+
+      const filteredData = data.filter((order) => {
+        const marketDate = parseMarketDate(order.ticker);
+        // Keep the order if we can't parse the date (to be safe) or if the date is today or later
+        return !marketDate || marketDate >= today;
+      });
+
+      setOrders(filteredData);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch resting orders';
+      setError(errorMessage);
     } finally {
       setIsLoading(false);
     }

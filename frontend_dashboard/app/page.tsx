@@ -59,16 +59,16 @@ export default function Home() {
             <PnLCard />
           </div>
 
-          {/* Middle Row: Positions and Signals */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Middle Row: Positions and Signals - COMMENTED OUT */}
+          {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <PositionsTable />
             <SignalsTable />
-          </div>
+          </div> */}
 
-          {/* Bottom Row: Logs */}
-          <div className="grid grid-cols-1 gap-6">
+          {/* Bottom Row: Logs - COMMENTED OUT */}
+          {/* <div className="grid grid-cols-1 gap-6">
             <LogsViewer />
-          </div>
+          </div> */}
         </main>
       </div>
     </SWRConfig>

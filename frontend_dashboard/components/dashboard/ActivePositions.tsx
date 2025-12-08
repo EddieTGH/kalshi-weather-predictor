@@ -10,14 +10,53 @@ export function ActivePositions() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const parseMarketDate = (ticker: string): Date | null => {
+    try {
+      // Extract date from ticker format like "KXHIGHDEN-25DEC06-B47.5"
+      // The date part is "25DEC06" which means 2025-DEC-06
+      const match = ticker.match(/(\d{2})([A-Z]{3})(\d{2})/);
+      if (!match) return null;
+
+      const [, year, monthStr, day] = match;
+      const monthMap: { [key: string]: number } = {
+        JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5,
+        JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11,
+      };
+
+      const month = monthMap[monthStr];
+      if (month === undefined) return null;
+
+      // Convert 2-digit year to 4-digit (assuming 20xx)
+      const fullYear = 2000 + parseInt(year, 10);
+      return new Date(fullYear, month, parseInt(day, 10));
+    } catch {
+      return null;
+    }
+  };
+
   const fetchPositions = async () => {
     try {
       setIsLoading(true);
       setError(null);
       const data = await positionsAPI.getActivePositions();
-      setPositions(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch positions');
+
+      // Get today's date at midnight for comparison
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      // Filter to only show positions with contracts > 0 AND from today or future dates
+      const filteredData = data.filter((position) => {
+        const hasContracts = (position.contracts ?? 0) > 0;
+        const marketDate = parseMarketDate(position.ticker);
+        const isCurrentOrFuture = !marketDate || marketDate >= today;
+
+        return hasContracts && isCurrentOrFuture;
+      });
+
+      setPositions(filteredData);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch positions';
+      setError(errorMessage);
     } finally {
       setIsLoading(false);
     }

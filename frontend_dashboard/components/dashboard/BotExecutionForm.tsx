@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { mutate } from 'swr';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +15,12 @@ export function BotExecutionForm() {
   const [result, setResult] = useState<BotExecutionResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [isAutoMode, setIsAutoMode] = useState(false);
+  const [predictionTime, setPredictionTime] = useState<string>('11:27');
+  const [timeUntilExecution, setTimeUntilExecution] = useState<string>('');
+  const [autoExecutionStatus, setAutoExecutionStatus] = useState<string>('');
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const hasExecutedRef = useRef<boolean>(false);
 
   // Form state
   const [params, setParams] = useState<BotExecutionRequest>({
@@ -34,7 +41,7 @@ export function BotExecutionForm() {
     enable_market_normalization: false,
   });
 
-  const handleExecute = async () => {
+  const handleExecute = useCallback(async () => {
     setIsExecuting(true);
     setError(null);
     setResult(null);
@@ -42,14 +49,114 @@ export function BotExecutionForm() {
     try {
       const response = await botAPI.execute(params);
       setResult(response);
-    } catch (err: any) {
-      setError(err.message || 'Failed to execute bot');
+
+      // Update the Latest Prediction component with the new prediction data
+      if (response.success) {
+        const predictionData = {
+          target_date: response.target_date,
+          mu: response.mu,
+          sigma: response.sigma,
+          iso_time: response.timestamp,
+          range_95_low: response.range_95_low,
+          range_95_high: response.range_95_high,
+        };
+
+        // Update SWR cache to refresh PredictionCard immediately
+        // Use async function pattern and revalidate: false to prevent fetching stale data
+        await mutate(
+          '/predictions/latest',
+          async () => predictionData,
+          { revalidate: false, populateCache: true }
+        );
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to execute bot';
+      setError(errorMessage);
     } finally {
       setIsExecuting(false);
     }
-  };
+  }, [params]);
 
-  const updateParam = (key: keyof BotExecutionRequest, value: any) => {
+  const handleAutoExecute = useCallback(async () => {
+    setAutoExecutionStatus('🤖 Auto-executing bot at scheduled time...');
+    await handleExecute();
+    setAutoExecutionStatus('✅ Auto-execution complete');
+
+    // Reset for next execution tomorrow
+    setTimeout(() => {
+      hasExecutedRef.current = false;
+      setAutoExecutionStatus('');
+    }, 5000);
+  }, [handleExecute]);
+
+  const handleSaveAutoMode = useCallback(() => {
+    setAutoExecutionStatus('✅ Auto-mode settings saved. Bot will execute at ' + predictionTime);
+    setTimeout(() => {
+      if (!hasExecutedRef.current) {
+        setAutoExecutionStatus('');
+      }
+    }, 3000);
+  }, [predictionTime]);
+
+  // Countdown timer and auto-execution
+  useEffect(() => {
+    if (!isAutoMode) {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      setTimeUntilExecution('');
+      setAutoExecutionStatus('');
+      hasExecutedRef.current = false;
+      return;
+    }
+
+    const updateCountdown = () => {
+      const now = new Date();
+      const [hours, minutes] = predictionTime.split(':').map(Number);
+
+      const targetTime = new Date(now);
+      targetTime.setHours(hours, minutes, 0, 0);
+
+      // If target time has passed today, set it for tomorrow
+      if (targetTime <= now) {
+        targetTime.setDate(targetTime.getDate() + 1);
+      }
+
+      const diffMs = targetTime.getTime() - now.getTime();
+
+      // Check if we should execute (within 1 second of target time)
+      if (diffMs <= 1000 && diffMs >= -1000 && !hasExecutedRef.current && !isExecuting) {
+        hasExecutedRef.current = true;
+        handleAutoExecute();
+        return;
+      }
+
+      // Format the countdown
+      const totalSeconds = Math.floor(diffMs / 1000);
+      const hours24 = Math.floor(totalSeconds / 3600);
+      const mins = Math.floor((totalSeconds % 3600) / 60);
+      const secs = totalSeconds % 60;
+
+      setTimeUntilExecution(
+        `${hours24}h ${mins.toString().padStart(2, '0')}m ${secs.toString().padStart(2, '0')}s`
+      );
+    };
+
+    // Initial update
+    updateCountdown();
+
+    // Set up interval (update every second)
+    intervalRef.current = setInterval(updateCountdown, 1000);
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+    };
+  }, [isAutoMode, predictionTime, isExecuting, handleAutoExecute]);
+
+  const updateParam = (key: keyof BotExecutionRequest, value: unknown) => {
     setParams((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -61,6 +168,77 @@ export function BotExecutionForm() {
       </CardHeader>
       <CardContent>
         <div className="space-y-6">
+          {/* Manual/Auto Mode Toggle */}
+          <div className={`p-4 border-2 rounded-lg ${
+            isAutoMode
+              ? 'border-purple-500 bg-purple-50/50'
+              : 'border-gray-500 bg-gray-50/50'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="auto_mode" className="text-base font-semibold">
+                    {isAutoMode ? '⏰ Auto Mode' : '👤 Manual Mode'}
+                  </Label>
+                </div>
+                <p className="text-sm mt-1 text-muted-foreground">
+                  {isAutoMode
+                    ? 'Bot will automatically execute at the scheduled prediction time'
+                    : 'Manually execute bot with the Execute Bot button'}
+                </p>
+              </div>
+              <Switch
+                id="auto_mode"
+                checked={isAutoMode}
+                onCheckedChange={(checked) => setIsAutoMode(checked)}
+                disabled={isExecuting}
+              />
+            </div>
+          </div>
+
+          {/* Auto Mode Settings */}
+          {isAutoMode && (
+            <div className="p-4 border rounded-lg bg-purple-50/30 space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="prediction_time">Prediction Time (Local Timezone)</Label>
+                <Input
+                  id="prediction_time"
+                  type="time"
+                  value={predictionTime}
+                  onChange={(e) => setPredictionTime(e.target.value)}
+                  disabled={isExecuting}
+                  className="max-w-xs"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Bot will automatically execute at this time daily
+                </p>
+              </div>
+
+              {/* Countdown Timer */}
+              {timeUntilExecution && (
+                <div className="p-3 bg-white border border-purple-200 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-muted-foreground">
+                      Time until execution:
+                    </span>
+                    <span className="text-lg font-bold text-purple-700">
+                      {timeUntilExecution}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Auto Execution Status */}
+              {autoExecutionStatus && (
+                <Alert className="bg-purple-50 border-purple-200">
+                  <AlertDescription className="font-medium">
+                    {autoExecutionStatus}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          )}
+
           {/* Simulation Mode Toggle */}
           <div className={`p-4 border-2 rounded-lg ${
             params.simulation_mode
@@ -274,15 +452,26 @@ export function BotExecutionForm() {
             </div>
           )}
 
-          {/* Execute Button */}
-          <Button
-            onClick={handleExecute}
-            disabled={isExecuting}
-            className="w-full"
-            size="lg"
-          >
-            {isExecuting ? 'Executing Bot...' : 'Execute Bot'}
-          </Button>
+          {/* Execute/Save Button */}
+          {isAutoMode ? (
+            <Button
+              onClick={handleSaveAutoMode}
+              disabled={isExecuting}
+              className="w-full bg-purple-600 hover:bg-purple-700"
+              size="lg"
+            >
+              💾 Save Auto-Mode Settings
+            </Button>
+          ) : (
+            <Button
+              onClick={handleExecute}
+              disabled={isExecuting}
+              className="w-full"
+              size="lg"
+            >
+              {isExecuting ? '⏳ Executing Bot...' : '🚀 Execute Bot'}
+            </Button>
+          )}
 
           {/* Error Display */}
           {error && (
