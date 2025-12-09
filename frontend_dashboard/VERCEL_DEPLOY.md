@@ -13,7 +13,7 @@ This guide walks you through deploying the Weather Trading Dashboard frontend to
 ### Step 1: Push to GitHub
 
 ```bash
-cd /Users/edmondniu/Documents/kalshi_weather/frontend_dashboard
+cd /Users/username/Documents/kalshi_weather/frontend_dashboard
 
 # Initialize git if not already done
 git init
@@ -62,6 +62,7 @@ NEXT_PUBLIC_API_URL=https://your-backend-app.herokuapp.com
 ### Step 5: Enable Automatic Deployments
 
 Vercel automatically deploys:
+
 - **Production**: Every push to `main` branch
 - **Preview**: Every push to other branches and pull requests
 
@@ -82,7 +83,7 @@ vercel login
 ### Step 3: Deploy
 
 ```bash
-cd /Users/edmondniu/Documents/kalshi_weather/frontend_dashboard
+cd /Users/username/Documents/kalshi_weather/frontend_dashboard
 
 # Deploy to preview
 vercel
@@ -150,8 +151,8 @@ heroku restart
 
 ### Environment Variables
 
-| Variable | Value | Description |
-|----------|-------|-------------|
+| Variable              | Value                                | Description     |
+| --------------------- | ------------------------------------ | --------------- |
 | `NEXT_PUBLIC_API_URL` | `https://your-backend.herokuapp.com` | Backend API URL |
 
 **Note**: All `NEXT_PUBLIC_*` variables are exposed to the browser.
@@ -177,12 +178,14 @@ Dashboard available at: your-app.vercel.app
 After deployment, test all features:
 
 1. **Login Flow**
+
    ```bash
    # Test login endpoint
    curl https://your-frontend.vercel.app/login
    ```
 
 2. **Dashboard Access**
+
    - Navigate to `https://your-frontend.vercel.app`
    - Should redirect to `/login` if not authenticated
    - Login with your credentials
@@ -252,8 +255,8 @@ If you see CORS errors in browser console:
 Add console logs for debugging:
 
 ```typescript
-console.log('API URL:', process.env.NEXT_PUBLIC_API_URL);
-console.log('Fetching data from:', endpoint);
+console.log("API URL:", process.env.NEXT_PUBLIC_API_URL);
+console.log("Fetching data from:", endpoint);
 ```
 
 View logs in Vercel Dashboard → Deployments → Your Deployment → Runtime Logs
@@ -283,9 +286,9 @@ export default {
 If you add images, use Next.js Image component:
 
 ```typescript
-import Image from 'next/image';
+import Image from "next/image";
 
-<Image src="/logo.png" width={200} height={100} alt="Logo" />
+<Image src="/logo.png" width={200} height={100} alt="Logo" />;
 ```
 
 ## Security Best Practices
@@ -323,6 +326,7 @@ Pro Plan: $20/month
 ### Automatic Deployments
 
 Every push to `main` triggers:
+
 1. Build on Vercel
 2. Preview deployment
 3. Automatic promotion to production (if successful)
@@ -330,6 +334,7 @@ Every push to `main` triggers:
 ### Preview Deployments
 
 Every pull request gets:
+
 - Unique preview URL
 - Full production build
 - Separate environment
@@ -337,6 +342,7 @@ Every pull request gets:
 ### Rollback
 
 If deployment fails:
+
 1. Go to Vercel Dashboard → Deployments
 2. Find previous successful deployment
 3. Click "Promote to Production"
@@ -351,6 +357,7 @@ If deployment fails:
 ## Support
 
 For issues:
+
 1. Check Vercel Dashboard → Deployments → Runtime Logs
 2. Check browser console for client-side errors
 3. Verify backend is responding (test with curl)
