@@ -12,69 +12,63 @@ This project combines time-series forecasting with automated prediction market t
 
 ## Quick Start
 
-### Prerequisites
+> **⚠️ IMPORTANT**: We predict on Denver markets which **do not exist in Kalshi's demo API**, so you need to use the **live API with real credentials**. If you don't want to set this up with your own Kalshi account, refer to the [video links](#video-links) below to see how the model works on a live Kalshi account placing real trades.
 
-```bash
-# Python 3.8+
-pip install -r requirements.txt
-```
+**Note**: All trained models are already included in the repo. The data collection and training scripts are optional—only run them if you're curious about how the models were created. See [setup.md](setup.md) for detailed instructions.
 
-### 1. Data Collection
+### Required Steps
 
-```bash
-# Collect historical weather data from multiple sources
-python data_collection/collect_noaa_data.py
-python data_collection/collect_iem_asos_data.py
-python enhanced_model_with_forecasting/enhanced_forecast_collector.py
-```
+1. **Set up Python environment**
 
-### 2. Train Models
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate  # macOS/Linux (Windows: .\venv\Scripts\activate)
+   pip install -r requirements.txt
+   ```
 
-**Enhanced XGBoost:**
+2. **Configure .env File and Kalshi API credentials**
 
-```bash
-python train_enhanced_xgb.py
-```
+   Create a `.env` file in the project root:
 
-**Temporal Transformer (with Optuna):**
+   ```bash
+   # Kalshi API Credentials (REQUIRED for live trading)
+   KALSHI_API_KEY=your_api_key_here
+   KALSHI_PRIVATE_KEY_PATH=kalshi_trading/kalshi-bot/secrets/private_key.pem
 
-```bash
-cd temporal_transformer
-python train_with_optuna.py --n_trials 50
-```
+   # Dashboard Backend (for local mode)
+   API_MODE=local
+   JWT_SECRET=your-secure-secret-key
+   CORS_ORIGINS=http://localhost:3000
 
-### 3. Train Ensemble
+   # Local Mode Users (optional - for dashboard auth)
+   USER_1_USERNAME=admin
+   USER_1_PASSWORD=your_password
+   USER_1_KALSHI_API_KEY=your_api_key
+   USER_1_KALSHI_PRIVATE_KEY_PATH=kalshi_trading/kalshi-bot/secrets/private_key.pem
+   ```
 
-```bash
-cd ensemble
-python train_ensemble.py
-```
+   Get your API key from [Kalshi Settings → API Keys](https://kalshi.com) and save the private key to the path above.
 
-### 4. Test Prediction
+3. **Run the backend**
 
-```bash
-python kalshi_trading/scripts/predict_today.py
-# Output:
-# 📈 Prediction for 2024-12-08:
-#    Ensemble μ = 46.6°F
-#    Ensemble σ = 2.3°F
-```
+   ```bash
+   cd kalshi_trading/kalshi-bot/dashboard_backend
+   python main.py
+   ```
 
-### 5. Run Trading Bot (Production)
+4. **Run the frontend** (new terminal)
 
-```bash
-cd kalshi_trading/kalshi-bot
-# Configure Kalshi API credentials in config
-python -m src.main --strategy simple_weather
-```
+   ```bash
+   cd frontend_dashboard
+   npm install
+   npm run dev
+   ```
 
-**Bot automatically:**
+5. **Configure and run the bot from the frontend!**
 
-- Runs prediction at 11 AM daily
-- Evaluates all available markets
-- Places bets with Kelly sizing
-- Monitors temperature every 5 minutes
-- Exits positions when outcomes become certain
+That's it! The bot will now autonomously predict and trade on Denver weather markets.
+
+**For detailed setup instructions, model training, and troubleshooting, see [setup.md](setup.md).**
 
 ---
 
