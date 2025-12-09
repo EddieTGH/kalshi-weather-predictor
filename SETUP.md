@@ -2,6 +2,10 @@
 
 Step-by-step installation instructions for the Kalshi Weather Predictor.
 
+> **⚠️ IMPORTANT**: We predict on Denver markets which **do not exist in Kalshi's demo API**, so you need to use the **live API with real credentials**. If you don't want to set this up with your own Kalshi account, refer to the video links in README.md to see how the model works on a live Kalshi account placing real trades.
+
+> **📝 NOTE**: All trained models are already included in the repository. Sections 4-5 (data collection and model training) are **[OPTIONAL]**—only run them if you're curious about how the models were created and want to re-train them yourself. **The only required steps are: 1-3 (environment setup), 6 (verify installation), and 7-9 (running the system).**
+
 ---
 
 ## Prerequisites
@@ -12,7 +16,7 @@ Step-by-step installation instructions for the Kalshi Weather Predictor.
 
 ---
 
-## 1. Clone the Repository
+## 1. Clone the Repository ✅ REQUIRED
 
 ```bash
 git clone https://github.com/your-username/kalshi_weather.git
@@ -21,7 +25,7 @@ cd kalshi_weather
 
 ---
 
-## 2. Python Environment Setup
+## 2. Python Environment Setup ✅ REQUIRED
 
 ### Create Virtual Environment
 
@@ -49,14 +53,14 @@ This installs:
 
 ---
 
-## 3. Environment Configuration
+## 3. Environment Configuration ✅ REQUIRED
 
 ### Create `.env` File
 
 Create a `.env` file in the project root:
 
 ```bash
-# Kalshi API Credentials
+# Kalshi API Credentials (REQUIRED for live trading)
 KALSHI_API_KEY=your_api_key_here
 KALSHI_PRIVATE_KEY_PATH=kalshi_trading/kalshi-bot/secrets/private_key.pem
 
@@ -82,7 +86,9 @@ USER_1_KALSHI_PRIVATE_KEY_PATH=kalshi_trading/kalshi-bot/secrets/private_key.pem
 
 ---
 
-## 4. Data Collection
+## 4. [OPTIONAL] Data Collection
+
+> **You can skip this section.** Pre-collected training data is already included in the `data/` directory.
 
 ### Collect Historical Weather Data
 
@@ -101,7 +107,9 @@ Data is saved to `data/` directory.
 
 ---
 
-## 5. Model Training
+## 5. [OPTIONAL] Model Training
+
+> **You can skip this section.** Pre-trained models are already included in `outputs/` and `ensemble/` directories. Only run these if you want to re-train the models yourself or are curious about the training process.
 
 ### Train Enhanced XGBoost
 
@@ -135,7 +143,7 @@ Best ensemble saved to `ensemble/best_ensemble.pkl`.
 
 ---
 
-## 6. Verify Installation
+## 6. [OPTIONAL] Verify Installation
 
 ### Test Prediction
 
@@ -153,7 +161,7 @@ Expected output:
 
 ---
 
-## 7. Trading Bot Setup
+## 7. [OPTIONAL] Trading Bot Setup
 
 ### Navigate to Bot Directory
 
@@ -187,7 +195,7 @@ python simple_weather_main.py
 
 ---
 
-## 8. Dashboard Backend Setup
+## 8. Dashboard Backend Setup ✅ REQUIRED
 
 ### Navigate to Backend Directory
 
@@ -212,7 +220,7 @@ Backend runs at `http://localhost:8000`.
 
 ---
 
-## 9. Frontend Dashboard Setup
+## 9. Frontend Dashboard Setup ✅ REQUIRED
 
 ### Navigate to Frontend Directory
 
