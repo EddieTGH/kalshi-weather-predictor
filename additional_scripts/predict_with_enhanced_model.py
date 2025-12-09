@@ -31,9 +31,9 @@ import sys
 from datetime import datetime, timedelta, date as date_type
 from typing import Optional, Tuple
 
-# Add parent directory to path for imports
-parent_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, parent_dir)
+# Add project root to path for imports
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, project_root)
 
 from models.shared.iem_api import IEMDataAPI
 from models.shared.timeseries_features import TimeSeriesFeatureEngineer
@@ -234,6 +234,16 @@ def fetch_lag_features(target_date: date_type, num_lags: int = 3) -> Optional[pd
                 end_date=date_str,
                 sample_interval="5min"
             )
+            
+            # Fallback to regular METAR if 1-minute API returns nothing
+            if df_day is None or df_day.empty:
+                print(f"  ↳ Falling back to METAR observations")
+                df_day = iem.fetch_observations(
+                    start_date=date_str,
+                    end_date=date_str,
+                    include_hourly=True,
+                    include_5min=True
+                )
         else:
             # Use NWS API for recent data + supplement with METAR
             print(f"\n📊 {current_date}: Using NWS API + METAR ({day_age_hours:.1f} hours old)")

@@ -8,7 +8,7 @@ from datetime import datetime
 
 # Import forecast_fetcher from project root without polluting sys.path
 _forecast_fetcher_path = os.path.join(
-    os.path.dirname(__file__), "../../../..", "forecast_fetcher.py"
+    os.path.dirname(__file__), "../../../../additional_scripts", "forecast_fetcher.py"
 )
 _spec = importlib.util.spec_from_file_location("forecast_fetcher", _forecast_fetcher_path)
 _forecast_fetcher = importlib.util.module_from_spec(_spec)
