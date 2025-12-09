@@ -39,6 +39,7 @@ pip install -r requirements.txt
 ```
 
 This installs:
+
 - `pandas`, `numpy` - Data processing
 - `xgboost`, `scikit-learn` - ML models
 - `torch` - PyTorch for Transformer
@@ -142,6 +143,7 @@ python kalshi_trading/scripts/predict_today.py
 ```
 
 Expected output:
+
 ```
 📈 Prediction for 2024-12-08:
    Ensemble μ = 46.6°F
@@ -176,6 +178,7 @@ python simple_weather_main.py
 ```
 
 **Bot Operations:**
+
 - Runs prediction at 11 AM daily
 - Places bets with Kelly criterion sizing
 - Monitors temperature every 5 minutes
@@ -252,16 +255,16 @@ kalshi_weather/
 
 ## Quick Command Reference
 
-| Task | Command |
-|------|---------|
-| Collect data | `python collect_data.py --years 30` |
-| Train XGBoost | `python train.py --model xgboost` |
-| Train Transformer | `cd temporal_transformer && python train_with_optuna.py` |
-| Train Ensemble | `python ensemble/train_ensemble.py` |
-| Test Prediction | `python kalshi_trading/scripts/predict_today.py` |
-| Run Bot | `cd kalshi_trading/kalshi-bot && python simple_weather_main.py` |
-| Run Backend | `cd kalshi_trading/kalshi-bot/dashboard_backend && uvicorn main:app --reload` |
-| Run Frontend | `cd frontend_dashboard && npm run dev` |
+| Task              | Command                                                                       |
+| ----------------- | ----------------------------------------------------------------------------- |
+| Collect data      | `python collect_data.py --years 30`                                           |
+| Train XGBoost     | `python train.py --model xgboost`                                             |
+| Train Transformer | `cd temporal_transformer && python train_with_optuna.py`                      |
+| Train Ensemble    | `python ensemble/train_ensemble.py`                                           |
+| Test Prediction   | `python kalshi_trading/scripts/predict_today.py`                              |
+| Run Bot           | `cd kalshi_trading/kalshi-bot && python simple_weather_main.py`               |
+| Run Backend       | `cd kalshi_trading/kalshi-bot/dashboard_backend && uvicorn main:app --reload` |
+| Run Frontend      | `cd frontend_dashboard && npm run dev`                                        |
 
 ---
 
@@ -270,6 +273,7 @@ kalshi_weather/
 ### Python Import Errors
 
 Ensure virtual environment is activated:
+
 ```bash
 source venv/bin/activate
 ```
@@ -286,6 +290,7 @@ Check `.env` file exists and contains valid Kalshi credentials.
 ### Frontend Won't Start
 
 Ensure Node.js 18+ is installed:
+
 ```bash
 node --version
 ```
@@ -302,8 +307,8 @@ node --version
 ---
 
 For detailed documentation, see:
+
 - `README.md` - Project overview and performance metrics
 - `QUICK_START.md` - Quick commands reference
 - `kalshi_trading/SIMPLE_BOT_README.md` - Bot configuration details
 - `ensemble/USAGE.md` - Ensemble model usage
-
