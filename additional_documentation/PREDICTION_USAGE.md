@@ -39,13 +39,13 @@ python predict_with_enhanced_model.py --date 2025-11-27 --actual 45.5
 
 ## Command Line Arguments
 
-| Argument | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `--date` | Date to predict (YYYY-MM-DD) | Today | No |
-| `--model` | Path to trained model pickle file | `outputs/enhanced_with...model....pkl` | No |
-| `--cutoff-hour` | Hour cutoff for observations (0-23) | 12 | No |
-| `--actual` | Actual temperature if known (°F) | None | No |
-| `--output` | Output CSV file for predictions log | `predictions_log.csv` | No |
+| Argument        | Description                         | Default                                | Required |
+| --------------- | ----------------------------------- | -------------------------------------- | -------- |
+| `--date`        | Date to predict (YYYY-MM-DD)        | Today                                  | No       |
+| `--model`       | Path to trained model pickle file   | `outputs/enhanced_with...model....pkl` | No       |
+| `--cutoff-hour` | Hour cutoff for observations (0-23) | 12                                     | No       |
+| `--actual`      | Actual temperature if known (°F)    | None                                   | No       |
+| `--output`      | Output CSV file for predictions log | `predictions_log.csv`                  | No       |
 
 ## Examples
 
@@ -169,10 +169,10 @@ Key features used:
 
 Each prediction is appended to the log file:
 
-| timestamp | target_date | predicted_high | actual_high | error | abs_error |
-|-----------|-------------|----------------|-------------|-------|-----------|
-| 2025-11-27 12:05:30 | 2025-11-27 | 46.8 | NaN | NaN | NaN |
-| 2025-11-28 12:03:15 | 2025-11-28 | 51.2 | 52.0 | -0.8 | 0.8 |
+| timestamp           | target_date | predicted_high | actual_high | error | abs_error |
+| ------------------- | ----------- | -------------- | ----------- | ----- | --------- |
+| 2025-11-27 12:05:30 | 2025-11-27  | 46.8           | NaN         | NaN   | NaN       |
+| 2025-11-28 12:03:15 | 2025-11-28  | 51.2           | 52.0        | -0.8  | 0.8       |
 
 ## Feature Collection Details
 
@@ -186,6 +186,7 @@ The script fetches observations from Iowa Environmental Mesonet for KDEN (Denver
 - **Cutoff**: Only uses observations before specified hour (default 12:00 PM)
 
 **What it calculates**:
+
 - `temp_max_so_far`: Highest temperature observed up to cutoff
 - `temp_min_morning`: Lowest temperature in morning
 - `temp_mean_morning`: Average morning temperature
@@ -207,12 +208,14 @@ Fetches forecasts from three global weather models:
 **For past dates**: Uses historical forecast via `/v1/historical-forecast` endpoint
 
 **Variables per model**:
+
 - High/low temperature
 - Precipitation amount and probability
 - Wind speed
 - Weather code
 
 **Ensemble features**:
+
 - `forecast_ensemble_high_mean`: Average of all model highs
 - `forecast_ensemble_high_std`: Spread/uncertainty between models
 
@@ -238,6 +241,7 @@ Computed directly from the target date:
 The script handles common issues gracefully:
 
 ### ✗ Future Dates
+
 ```
 ✗ Error: Cannot fetch observations for future date 2025-12-01
   Today is 2025-11-28
@@ -246,6 +250,7 @@ The script handles common issues gracefully:
 **Solution**: Only predict for today or past dates.
 
 ### ✗ No Observations Available
+
 ```
 ✗ Error: No observations found for 2025-11-27
 ```
@@ -253,6 +258,7 @@ The script handles common issues gracefully:
 **Solution**: IEM may not have data for that date yet. Wait a few hours/days for data to be archived.
 
 ### ✗ Before Cutoff Hour
+
 ```
 ⚠ Warning: Current time is 09:xx, before cutoff hour 12:00
   Prediction will use limited observations from this morning
@@ -261,6 +267,7 @@ The script handles common issues gracefully:
 **Solution**: Wait until after 12:00 PM for more observations, or reduce `--cutoff-hour`.
 
 ### ✗ Missing Forecast Data
+
 ```
 ✗ Error: Could not fetch forecast data for 2025-11-27
 ```
@@ -268,6 +275,7 @@ The script handles common issues gracefully:
 **Solution**: OpenMeteo historical forecast API may not have data for very old dates or very recent dates. Try a different date.
 
 ### ⚠ Missing Features
+
 ```
 ⚠ Warning: 3 features missing:
   - forecast_gfs_seamless_precip_prob
@@ -286,7 +294,7 @@ The script handles common issues gracefully:
 crontab -e
 
 # Add this line to run at 12:05 PM daily
-5 12 * * * cd /Users/edmondniu/Documents/kalshi_weather && /usr/bin/python3 predict_with_enhanced_model.py >> logs/daily_predictions.log 2>&1
+5 12 * * * cd /Users/username/Documents/kalshi_weather && /usr/bin/python3 predict_with_enhanced_model.py >> logs/daily_predictions.log 2>&1
 ```
 
 ### Option 2: Python Scheduler
@@ -313,6 +321,7 @@ while True:
 ```
 
 Run with:
+
 ```bash
 python daily_predictor.py
 ```
@@ -352,6 +361,7 @@ WantedBy=timers.target
 ```
 
 Enable:
+
 ```bash
 sudo systemctl enable weather-prediction.timer
 sudo systemctl start weather-prediction.timer
@@ -373,7 +383,7 @@ python predict_with_enhanced_model.py --model /full/path/to/model.pkl
 
 ```bash
 # Make sure you're in the project directory
-cd /Users/edmondniu/Documents/kalshi_weather
+cd /Users/username/Documents/kalshi_weather
 
 # Check Python path
 python -c "import sys; print(sys.path)"
@@ -392,6 +402,7 @@ If you see errors about too many requests:
 **Typical runtime**: 10-30 seconds per prediction
 
 **Breakdown**:
+
 - Model loading: ~1 second
 - Fetch observations: ~3-5 seconds
 - Fetch lag features: ~3-5 seconds
@@ -410,6 +421,7 @@ Based on test set evaluation:
 - **Improvement**: ~35-50% better than baseline
 
 **Best performance when**:
+
 - Run at or after 12:00 PM (more observations)
 - All forecast models available
 - No missing weather variables
@@ -420,6 +432,7 @@ Based on test set evaluation:
 After collecting predictions:
 
 1. **Analyze prediction log**:
+
    ```python
    import pandas as pd
    df = pd.read_csv('predictions_log.csv')
@@ -427,6 +440,7 @@ After collecting predictions:
    ```
 
 2. **Compare with partner's model**:
+
    ```bash
    python compare_models.py --model1 enhanced_model.pkl --model2 partner_model.pkl
    ```
