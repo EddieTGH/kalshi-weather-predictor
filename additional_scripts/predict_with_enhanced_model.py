@@ -606,7 +606,7 @@ def main():
         '--model',
         type=str,
         help='Path to trained model pickle file',
-        default='outputs/enhanced_with_actual_forecasting_20251128_173314/enhanced_predictions_w_accurate_forecasts_model_20251128_173314.pkl'
+        default='../outputs/enhanced_with_actual_forecasting_20251128_173314/enhanced_predictions_w_accurate_forecasts_model_20251128_173314.pkl'
     )
     parser.add_argument(
         '--cutoff-hour',
