@@ -4,6 +4,22 @@ An ML-powered agentic trading system that predicts Denver's daily maximum temper
 
 ---
 
+## Table of Contents
+
+- [What It Does](#what-it-does)
+- [Quick Start](#quick-start)
+- [Video Links](#video-links)
+- [Evaluation](#evaluation)
+  - [Model Performance](#model-performance-test-set---164-samples)
+  - [Uncertainty Quantification](#uncertainty-quantification)
+  - [Temporal Transformer Training](#temporal-transformer-training)
+  - [Ensemble Method Impact](#ensemble-method-impact)
+  - [Agentic Trading System Performance](#agentic-trading-system-performance)
+  - [Key Evaluation Insights](#key-evaluation-insights)
+- [Individual Contributions](#individual-contributions)
+
+---
+
 ## What It Does
 
 This project combines time-series forecasting with automated prediction market trading to profit from weather forecast inefficiencies. We collect multi-source weather data (NOAA, IEM ASOS, OpenMeteo), engineer 40+ features, and train an ensemble of Enhanced XGBoost (MAE: 1.551°F) and a custom temporal transformer (MAE: 1.002°F) optimized via Optuna Bayesian hyperparameter search. The ensemble achieves 1.067°F MAE with improved RMSE (5.46% better) for robust outlier detection—critical for betting. Our agentic system converts continuous forecasts to integer probability mass functions, calculates expected value against market prices, sizes positions using fractional Kelly criterion (2% bankroll cap), and autonomously monitors temperature observations every 5 minutes to exit losing positions when outcomes become certain. The system runs 24/7 with production-grade error handling, logging, monitoring, and state persistence to prevent duplicate trades on restart.
@@ -181,7 +197,3 @@ That's it! The bot will now autonomously predict and trade on Denver weather mar
 - **Agentic Trading System**: Built complete autonomous betting bot (967 lines) with integer PMF computation, expected value calculation, Kelly criterion sizing, real-time temperature monitoring, and autonomous position management
 - **Production Infrastructure**: Implemented error handling, multi-level logging, real-time monitoring (portfolio MTM, position health), state persistence, and rate limiting for 24/7 production operation
 - **Simulation & Evaluation**: Designed backtesting framework, implemented ablation studies, and conducted comprehensive model comparison and error analysis
-
----
-
-_For detailed rubric documentation and technical deep-dives, see `self_assessment.ipynb`._
