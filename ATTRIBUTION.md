@@ -218,13 +218,4 @@ This project is for **educational and research purposes only**. The trading stra
 
 ---
 
-## Contact
-
-For questions about attributions or to report missing credits:
-
-- **Edmond Niu**: edmond.niu@duke.edu
-- **Nicholas Nease**: nicholas.nease@duke.edu
-
----
-
-**Last Updated**: December 8, 2025
+**Last Updated**: December 9, 2025
