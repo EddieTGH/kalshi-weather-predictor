@@ -90,13 +90,17 @@ That's it! The bot will now autonomously predict and trade on Denver weather mar
 
 ## Video Links
 
-**Project Demo** (3-5 minutes): [Link to demo video - coming soon]
+**Project Demo** (3-5 minutes): [Link](https://youtu.be/Dg7c28fBqDc)
 
-**Technical Walkthrough** (5-10 minutes): [Link to technical video - coming soon]
+**Technical Walkthrough** (5-10 minutes): [Link](https://youtu.be/UJ1dEjLSTJA)
 
 ---
 
 ## Evaluation
+
+### How the bot trades have performed 12/6 - 12/8:
+<img width="905" height="672" alt="image" src="https://github.com/user-attachments/assets/2a891a5b-48f5-4fe7-957a-983ec3d9a442" />
+
 
 ### Model Performance (Test Set - 164 samples)
 
