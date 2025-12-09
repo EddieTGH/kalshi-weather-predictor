@@ -78,6 +78,7 @@ USER_1_KALSHI_PRIVATE_KEY_PATH=kalshi_trading/kalshi-bot/secrets/private_key.pem
 2. Go to Settings → API Keys
 3. Create a new API key
 4. Download the private key to `kalshi_trading/kalshi-bot/secrets/private_key.pem`
+5. Make sure to deposit money into your portfolio
 
 ---
 
@@ -203,7 +204,8 @@ pip install -r requirements.txt
 ### Run the Backend
 
 ```bash
-uvicorn main:app --reload --port 8000
+cd kalshi_trading/kalshi-bot/dashboard_backend
+python main.py
 ```
 
 Backend runs at `http://localhost:8000`.
@@ -255,16 +257,16 @@ kalshi_weather/
 
 ## Quick Command Reference
 
-| Task              | Command                                                                       |
-| ----------------- | ----------------------------------------------------------------------------- |
-| Collect data      | `python collect_data.py --years 30`                                           |
-| Train XGBoost     | `python train.py --model xgboost`                                             |
-| Train Transformer | `cd temporal_transformer && python train_with_optuna.py`                      |
-| Train Ensemble    | `python ensemble/train_ensemble.py`                                           |
-| Test Prediction   | `python kalshi_trading/scripts/predict_today.py`                              |
-| Run Bot           | `cd kalshi_trading/kalshi-bot && python simple_weather_main.py`               |
-| Run Backend       | `cd kalshi_trading/kalshi-bot/dashboard_backend && uvicorn main:app --reload` |
-| Run Frontend      | `cd frontend_dashboard && npm run dev`                                        |
+| Task              | Command                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| Collect data      | `python collect_data.py --years 30`                                |
+| Train XGBoost     | `python train.py --model xgboost`                                  |
+| Train Transformer | `cd temporal_transformer && python train_with_optuna.py`           |
+| Train Ensemble    | `python ensemble/train_ensemble.py`                                |
+| Test Prediction   | `python kalshi_trading/scripts/predict_today.py`                   |
+| Run Bot           | `cd kalshi_trading/kalshi-bot && python simple_weather_main.py`    |
+| Run Backend       | `cd kalshi_trading/kalshi-bot/dashboard_backend && python main.py` |
+| Run Frontend      | `cd frontend_dashboard && npm run dev`                             |
 
 ---
 
@@ -297,18 +299,8 @@ node --version
 
 ---
 
-## Next Steps
-
-1. **Test on Demo API**: Edit `src/bot.py` to use `demo-api.kalshi.co`
-2. **Monitor Bot**: Check `frontend_data/` for live data
-3. **Review Signals**: Analyze `signals.jsonl` for betting decisions
-4. **Scale Up**: Start with $10-50, increase as confidence grows
-
----
-
-For detailed documentation, see:
+For additional documentation, see:
 
 - `README.md` - Project overview and performance metrics
-- `QUICK_START.md` - Quick commands reference
 - `kalshi_trading/SIMPLE_BOT_README.md` - Bot configuration details
 - `ensemble/USAGE.md` - Ensemble model usage
