@@ -11,14 +11,17 @@ Features/Columns List:
 date,temp_max_so_far,temp_min_morning,temp_mean_morning,temp_std_morning,num_obs_morning,temp_trend,dwpf_mean,dwpf_min,dwpf_max,sknt_mean,sknt_max,relh_mean,p01i_sum,day_of_year,month,day_of_week,day_of_year_sin,day_of_year_cos,month_sin,month_cos,forecast_high,forecast_low,forecast_precip,forecast_wind,tmax_lag_1d,tmax_lag_2d,tmax_lag_3d,TMAX
 
 Usage:
-    python collect_enhanced_training_data.py
+    python collect_enhanced_training_data.py --cutoff_hour 12
+    python collect_enhanced_training_data.py --cutoff_hour 10
+    python collect_enhanced_training_data.py --cutoff_hour 14
 
 Output:
-    data/enhanced_training_data.csv - Complete training dataset
+    data/cutoff_XXhr/enhanced_training_data_cutoff_XXhr.csv - Complete training dataset
 """
 import pandas as pd
 import os
 import sys
+import argparse
 from datetime import datetime
 
 # Add parent directory to path for imports
@@ -30,13 +33,28 @@ from models.shared.timeseries_features import TimeSeriesFeatureEngineer
 from enhanced_model_with_forecasting.enhanced_forecast_collector import DailyForecastCollector
 
 
-def main():
+def main(cutoff_hour=12):
+    """
+    Collect enhanced training data with specified cutoff hour.
+
+    Args:
+        cutoff_hour (int): Hour of day (0-23) to use as cutoff for predictions.
+                          Default is 12 (noon Mountain Time).
+    """
+    GFS_ONLY = True
+    if GFS_ONLY:
+        print("=" * 80)
+        print("Running with GFS only, 8 years of data, no ensemble")
+        print("=" * 80)
+
     print("=" * 80)
     print("ENHANCED NWS DATA COLLECTION WITH FORECASTS & WEATHER VARIABLES")
+    print(f"Cutoff Hour: {cutoff_hour}:00 Mountain Time")
     print("=" * 80)
 
-    # Create data directory
-    os.makedirs('data', exist_ok=True)
+    # Create data directory with cutoff hour subfolder
+    output_dir = f'data/cutoff_{cutoff_hour:02d}hr'
+    os.makedirs(output_dir, exist_ok=True)
 
     # ================================================================
     # STEP 1: Load Time Series Data (Already Collected)
@@ -45,7 +63,7 @@ def main():
     print("STEP 1: Loading NWS Time Series Data")
     print("=" * 80)
 
-    timeseries_file = 'data/kden_timeseries_3yr.csv'
+    timeseries_file = 'data/kden_timeseries_25yr.csv'
 
     if not os.path.exists(timeseries_file):
         print(f"\n✗ Error: Time series data not found: {timeseries_file}")
@@ -79,7 +97,7 @@ def main():
     print("STEP 2: Collecting Forecast Data (OpenMeteo)")
     print("=" * 80)
 
-    forecast_file = 'data/forecast_history.csv'
+    forecast_file = 'data/forecast_history_8years.csv'
 
     # Check if already collected
     if os.path.exists(forecast_file):
@@ -128,6 +146,7 @@ def main():
     print("=" * 80)
 
     print("\nFeature engineering...")
+    print(f"  ✓ Using cutoff hour: {cutoff_hour}:00 Mountain Time")
     print("  ✓ Temperature stats (max_so_far, trend, etc.)")
     print("  ✓ Weather variables (wind, dewpoint, humidity)")
 
@@ -143,7 +162,7 @@ def main():
         timeseries_df=df_ts,
         daily_df=df_daily,
         forecast_df=df_forecast,
-        cutoff_hour=12
+        cutoff_hour=cutoff_hour
     )
 
     print(f"\n  Created features for {len(features_df):,} days")
@@ -168,6 +187,56 @@ def main():
 
     print(f"\nMerged dataset: {len(training_data):,} days")
 
+    # TRIM data based on GFS_ONLY setting
+    if GFS_ONLY:
+        print("\n" + "=" * 80)
+        print("GFS_ONLY MODE: Cleaning Data")
+        print("=" * 80)
+
+        # Count rows before trimming
+        rows_before = len(training_data)
+
+        # STEP 1: Remove rows without GFS forecast or TMAX
+        print("\n1. Removing rows without GFS forecast or TMAX...")
+
+        # Check if GFS forecast column exists
+        gfs_high_col = 'forecast_gfs_seamless_high'
+        if gfs_high_col in training_data.columns:
+            # Keep only rows with both GFS forecast and TMAX
+            training_data = training_data[
+                training_data[gfs_high_col].notna() &
+                training_data['TMAX'].notna()
+            ].copy()
+            rows_after_trim = len(training_data)
+            removed_rows = rows_before - rows_after_trim
+            print(f"   ✓ Removed {removed_rows:,} rows without GFS forecast or TMAX")
+            print(f"   ✓ Remaining: {rows_after_trim:,} days")
+        else:
+            print(f"   ⚠ Warning: {gfs_high_col} column not found!")
+
+        # STEP 2: Drop ICON, GEM, and ensemble columns
+        print("\n2. Removing ICON, GEM, and ensemble columns...")
+
+        # Find columns to drop
+        cols_to_drop = [col for col in training_data.columns if any([
+            'icon_seamless' in col.lower(),
+            'gem_seamless' in col.lower(),
+            'ensemble' in col.lower(),
+            'forecast_gfs_seamless_precip_prob' in col.lower(),
+        ])]
+
+        if cols_to_drop:
+            print(f"   Dropping {len(cols_to_drop)} columns:")
+            for col in cols_to_drop:
+                print(f"     - {col}")
+            training_data = training_data.drop(columns=cols_to_drop)
+            print(f"   ✓ Removed {len(cols_to_drop)} ensemble-related columns")
+        else:
+            print(f"   ✓ No ICON/GEM/ensemble columns found (already clean)")
+
+        print(f"\n✓ Final dataset: {len(training_data):,} days with {len(training_data.columns)} features")
+        print("=" * 80)
+
     # Check for missing values
     missing_counts = training_data.isnull().sum()
     cols_with_missing = missing_counts[missing_counts > 0]
@@ -184,7 +253,7 @@ def main():
     # ================================================================
     # STEP 6: Save Enhanced Training Data
     # ================================================================
-    output_file = 'data/enhanced_training_data.csv'
+    output_file = f'{output_dir}/enhanced_training_data_cutoff_{cutoff_hour:02d}hr.csv'
     training_data.to_csv(output_file, index=False)
 
     print("\n" + "=" * 80)
@@ -246,7 +315,13 @@ def collect_forecasts(df_ts, forecast_file):
     print("This may take 2-3 minutes...")
 
     # Get date range from time series data
-    start_date = df_ts['valid'].min().date()
+    # Min allowed for GFS forecasting is 2018
+    orig_start_date = df_ts['valid'].min().date()
+    min_allowed_date = pd.to_datetime("2018-01-01").date()
+    if orig_start_date < min_allowed_date:
+        start_date = min_allowed_date
+    else:
+        start_date = orig_start_date
     end_date = df_ts['valid'].max().date()
 
     print(f"  Period: {start_date} to {end_date}")
@@ -255,7 +330,8 @@ def collect_forecasts(df_ts, forecast_file):
 
     df_forecast = collector.collect_historical_forecasts(
         start_date=start_date.strftime("%Y-%m-%d"),
-        end_date=end_date.strftime("%Y-%m-%d")
+        end_date=end_date.strftime("%Y-%m-%d"),
+        gfs_only=True
     )
 
     if df_forecast is not None:
@@ -266,8 +342,33 @@ def collect_forecasts(df_ts, forecast_file):
 
 
 if __name__ == "__main__":
+    # Parse command-line arguments
+    parser = argparse.ArgumentParser(
+        description='Collect enhanced training data with configurable cutoff hour',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python collect_enhanced_training_data.py --cutoff_hour 12
+  python collect_enhanced_training_data.py --cutoff_hour 10
+  python collect_enhanced_training_data.py --cutoff_hour 14
+
+Output:
+  data/cutoff_XXhr/enhanced_training_data_cutoff_XXhr.csv
+        """
+    )
+    parser.add_argument(
+        '--cutoff_hour',
+        type=int,
+        default=12,
+        choices=range(0, 24),
+        metavar='HOUR',
+        help='Hour of day (0-23) to use as cutoff for predictions. Default: 12 (noon Mountain Time)'
+    )
+
+    args = parser.parse_args()
+
     try:
-        main()
+        main(cutoff_hour=args.cutoff_hour)
     except KeyboardInterrupt:
         print("\n\nProcess interrupted by user")
     except Exception as e:

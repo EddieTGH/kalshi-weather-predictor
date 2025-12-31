@@ -7,16 +7,19 @@ This model ALSO uses weather variables such as (dwpf min/max/mean, sknt mean/max
 This model ALSO uses forecast data from OpenMETEO (not NOAA. can use NOAA and others as well).
 
 Usage:
-    python train_enhanced_model.py
+    python train_enhanced_model.py --cutoff_hour 12
+    python train_enhanced_model.py --cutoff_hour 9
+    python train_enhanced_model.py --cutoff_hour 7
 
 Output:
-    outputs/enhanced_model_{timestamp}.pkl - Trained XGBoost model
-    outputs/enhanced_importance_{timestamp}.csv - Feature importance rankings
-    outputs/enhanced_predictions_{timestamp}.csv - Test set predictions with errors
+    outputs/{timestamp}_{cutoff}hr/enhanced_model_{timestamp}.pkl - Trained XGBoost model
+    outputs/{timestamp}_{cutoff}hr/enhanced_importance_{timestamp}.csv - Feature importance rankings
+    outputs/{timestamp}_{cutoff}hr/enhanced_predictions_{timestamp}.csv - Test set predictions with errors
 """
 import pandas as pd
 import numpy as np
 import os
+import argparse
 from datetime import datetime
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import sys
@@ -28,12 +31,18 @@ sys.path.insert(0, parent_dir)
 from models.xgboost_model import XGBoostModel
 
 
-def train_enhanced_model():
-    """Train enhanced model with forecasts and weather variables."""
+def train_enhanced_model(cutoff_hour=12):
+    """
+    Train enhanced model with forecasts and weather variables.
+
+    Args:
+        cutoff_hour: Hour cutoff used for training data (7, 9, or 12)
+    """
 
     print("=" * 80)
     print("ENHANCED NWS MODEL TRAINING")
-    print("(With Forecasts + Weather Variables)")
+    print("(With Forecasts + Weather Variables + Advanced Intraday Features)")
+    print(f"Cutoff Hour: {cutoff_hour}:00 Mountain Time")
     print("=" * 80)
 
     os.makedirs('outputs', exist_ok=True)
@@ -45,10 +54,10 @@ def train_enhanced_model():
     print("STEP 1: Loading Enhanced Training Data")
     print("=" * 80)
 
-    data_file = 'data/enhanced_training_data.csv'
+    data_file = f'data/cutoff_{cutoff_hour:02d}hr/enhanced_training_data_cutoff_{cutoff_hour:02d}hr.csv'
     if not os.path.exists(data_file):
         print(f"\n✗ Error: Enhanced training data not found: {data_file}")
-        print("Please run: python collect_enhanced_training_data.py")
+        print(f"Please run: python collect_enhanced_training_data.py --cutoff_hour {cutoff_hour}")
         return
 
     print(f"\nLoading: {data_file}")
@@ -63,7 +72,7 @@ def train_enhanced_model():
     print("STEP 2: Defining Enhanced Features")
     print("=" * 80)
 
-    # Base temperature features
+    # Base temperature features (6 features)
     feature_cols = [
         'temp_max_so_far',
         'temp_min_morning',
@@ -72,6 +81,34 @@ def train_enhanced_model():
         'temp_trend',
         'num_obs_morning',
     ]
+
+    # Advanced intraday features (26 features)
+    advanced_intraday_features = [
+        # Timing & peak analysis (3)
+        'temp_max_time', 'time_since_max', 'temp_at_cutoff',
+        # Recent momentum (4)
+        'temp_mean_last_30min', 'temp_mean_last_60min',
+        'temp_change_last_30min', 'temp_change_last_60min',
+        # Warming rates & acceleration (4)
+        'warming_rate_6to9am', 'warming_rate_9to12pm',
+        'warming_acceleration', 'max_hourly_warming_rate',
+        # Temperature trajectory (3)
+        'is_still_rising', 'temp_slope_recent', 'temp_curvature',
+        # Morning phase analysis (4)
+        'temp_mean_6to9am', 'temp_mean_9to12pm',
+        'temp_range_6to9am', 'temp_range_9to12pm',
+        # Volatility (3)
+        'temp_std_last_60min', 'temp_coefficient_variation', 'num_temp_increases',
+        # Hourly snapshots (6)
+        'temp_at_6am', 'temp_at_7am', 'temp_at_8am',
+        'temp_at_9am', 'temp_at_10am', 'temp_at_11am',
+    ]
+
+    # Filter to only include advanced features that exist in the data
+    available_advanced_features = [f for f in advanced_intraday_features if f in df.columns]
+
+    # Combine base + advanced features
+    feature_cols = feature_cols + available_advanced_features
 
     # Weather variable features (if available)
     weather_features = []
@@ -131,7 +168,8 @@ def train_enhanced_model():
     available_features = [f for f in all_features if f in df.columns]
 
     print(f"\nFeature breakdown:")
-    print(f"  Temperature features: {len(feature_cols)}")
+    print(f"  Basic temperature features: 6")
+    print(f"  Advanced intraday features: {len(available_advanced_features)}")
     print(f"  Weather variables: {len(weather_features)}")
     if weather_features:
         for f in weather_features:
@@ -174,14 +212,40 @@ def train_enhanced_model():
             pct = 100 * missing_X[col] / len(X)
             print(f"  {col}: {missing_X[col]} ({pct:.1f}%)")
 
-    # Remove rows with missing values
-    valid_mask = ~(X.isna().any(axis=1) | y.isna())
+    # Remove features with 100% missing values (impossible for this cutoff hour)
+    features_to_drop = []
+    for col in X.columns:
+        if X[col].isna().sum() == len(X):
+            features_to_drop.append(col)
+
+    if features_to_drop:
+        print(f"\nRemoving {len(features_to_drop)} features with 100% missing values (impossible for {cutoff_hour}hr cutoff):")
+        for feat in features_to_drop:
+            print(f"  ✗ {feat}")
+        X = X.drop(columns=features_to_drop)
+        available_features = [f for f in available_features if f not in features_to_drop]
+
+    # Only remove rows with missing TARGET (TMAX)
+    # XGBoost handles missing values in features natively
+    valid_mask = y.notna()
     X = X[valid_mask]
     y = y[valid_mask]
     dates = dates[valid_mask]
 
-    print(f"\nAfter removing missing values: {X.shape}")
-    print(f"  Removed {(~valid_mask).sum()} rows")
+    if (~valid_mask).sum() > 0:
+        print(f"\nRemoved {(~valid_mask).sum()} rows with missing target (TMAX)")
+
+    print(f"\nFinal data shape: {X.shape}")
+    print(f"  Features: {len(available_features)}")
+    print(f"  Rows: {len(X):,}")
+
+    # Report on remaining missing values
+    missing_X_final = X.isna().sum()
+    if missing_X_final.sum() > 0:
+        rows_with_any_missing = X.isna().any(axis=1).sum()
+        pct_rows_missing = 100 * rows_with_any_missing / len(X)
+        print(f"\n✓ Keeping {rows_with_any_missing:,} rows ({pct_rows_missing:.1f}%) with some missing features")
+        print(f"  XGBoost handles missing values natively")
 
     # ================================================================
     # STEP 4: Train/Test Split
@@ -256,12 +320,14 @@ def train_enhanced_model():
     print("=" * 80)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_dir = f'outputs/{timestamp}_{cutoff_hour:02d}hr'
+    os.makedirs(output_dir, exist_ok=True)
 
-    model_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_model_{timestamp}.pkl'
+    model_file = f'{output_dir}/enhanced_predictions_w_accurate_forecasts_model_{timestamp}.pkl'
     model.save_model(model_file)
     print(f"\n✓ Model saved: {model_file}")
 
-    importance_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_importance_{timestamp}.csv'
+    importance_file = f'{output_dir}/enhanced_predictions_w_accurate_forecasts_importance_{timestamp}.csv'
     importance_df.to_csv(importance_file, index=False)
     print(f"✓ Feature importance saved: {importance_file}")
 
@@ -272,7 +338,7 @@ def train_enhanced_model():
         'error': y_pred_test - y_test.values,
         'abs_error': np.abs(y_pred_test - y_test.values)
     })
-    predictions_file = f'outputs/{timestamp}/enhanced_predictions_w_accurate_forecasts_predicts_{timestamp}.csv'
+    predictions_file = f'{output_dir}/enhanced_predictions_w_accurate_forecasts_predicts_{timestamp}.csv'
     predictions_df.to_csv(predictions_file, index=False)
     print(f"✓ Predictions saved: {predictions_file}")
 
@@ -296,8 +362,32 @@ def train_enhanced_model():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description='Train enhanced model with configurable cutoff hour',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python train_enhanced_model.py --cutoff_hour 12
+  python train_enhanced_model.py --cutoff_hour 9
+  python train_enhanced_model.py --cutoff_hour 7
+
+Output:
+  outputs/{timestamp}_{cutoff}hr/ - Directory containing model, importance, and predictions
+        """
+    )
+    parser.add_argument(
+        '--cutoff_hour',
+        type=int,
+        default=12,
+        choices=[7, 9, 11, 12, 13],
+        metavar='HOUR',
+        help='Hour of day (7, 9, 11, 12, 13) for cutoff. Must match data collection cutoff. Default: 12'
+    )
+
+    args = parser.parse_args()
+
     try:
-        train_enhanced_model()
+        train_enhanced_model(cutoff_hour=args.cutoff_hour)
     except KeyboardInterrupt:
         print("\n\nTraining interrupted by user")
     except Exception as e:

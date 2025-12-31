@@ -1,0 +1,16 @@
+feature,importance
+forecast_gfs_seamless_high,0.9861589
+forecast_gfs_seamless_low,0.0012341719
+tmax_lag_1d,0.0009171218
+tmax_lag_3d,0.0008837737
+temp_mean_morning,0.00081631646
+day_of_year_cos,0.00074930274
+tmax_lag_2d,0.0007194493
+day_of_year_sin,0.0006976025
+temp_max_so_far,0.0006934292
+month_sin,0.0006918307
+temp_trend,0.0006827691
+forecast_gfs_seamless_precip,0.0006711322
+forecast_gfs_seamless_weather_code,0.0006677525
+day_of_week,0.0006226716
+month_cos,0.00059112225

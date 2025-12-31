@@ -472,6 +472,7 @@ class DailyForecastCollector:
         start_date: str,
         end_date: str,
         chunk_days: int = 45,
+        gfs_only: bool = False
     ) -> Optional[pd.DataFrame]:
         """
         Collect historical forecasts from OpenMeteo.
@@ -480,13 +481,19 @@ class DailyForecastCollector:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
             chunk_days: Days per API request
-            enhanced: If True, fetch additional weather variables (humidity, pressure, etc.)
+            gfs_only: If True, fetch only GFS model (available back to 2018-01-01, ~8 years)
+                     If False, fetch all 3 models: GFS, ICON, GEM (available back to 2022-12-01, ~3 years)
 
         Returns:
             DataFrame with historical forecasts
         """
         print("\n" + "=" * 80)
-        print(f"COLLECTING HISTORICAL FORECASTS JUST FROM OPENMETEO")
+        if gfs_only:
+            print(f"COLLECTING HISTORICAL FORECASTS FROM GFS MODEL ONLY")
+            print(f"(Allows data back to 2018-01-01 - up to 8 years)")
+        else:
+            print(f"COLLECTING HISTORICAL FORECASTS FROM MULTI-MODEL ENSEMBLE")
+            print(f"(GFS + ICON + GEM - available back to 2022-12-01)")
         print("=" * 80)
 
         start_dt = pd.to_datetime(start_date)
@@ -507,7 +514,9 @@ class DailyForecastCollector:
 
             print(f"\nChunk {chunk_num}: {chunk_start_str} to {chunk_end_str}")
 
-            df_chunk = self.fetch_openmeteo_multi_model_forecast(chunk_start_str, chunk_end_str)
+            # Choose models based on gfs_only parameter
+            models = ['gfs_seamless'] if gfs_only else None  # None defaults to all 3 models
+            df_chunk = self.fetch_openmeteo_multi_model_forecast(chunk_start_str, chunk_end_str, models=models)
 
             if df_chunk is not None and not df_chunk.empty:
                 all_forecasts.append(df_chunk)

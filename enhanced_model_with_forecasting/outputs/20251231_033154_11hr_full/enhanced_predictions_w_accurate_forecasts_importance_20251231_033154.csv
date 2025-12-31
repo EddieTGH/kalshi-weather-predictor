@@ -1,0 +1,16 @@
+feature,importance
+forecast_gfs_seamless_high,0.96786857
+temp_at_cutoff,0.0037344221
+temp_at_11am,0.002776157
+temp_mean_last_30min,0.0021151174
+month,0.0010904755
+forecast_gfs_seamless_low,0.0010497477
+temp_mean_last_60min,0.0010333209
+temp_mean_morning,0.0010236009
+temp_at_9am,0.00091899396
+temp_mean_9to12pm,0.0008516901
+forecast_gfs_seamless_precip,0.00076092273
+tmax_lag_1d,0.00075750577
+temp_max_so_far,0.00075335655
+is_still_rising,0.00074133853
+num_temp_increases,0.000712705
