@@ -1,0 +1,16 @@
+feature,importance
+forecast_gfs_seamless_high,0.9702694
+temp_max_so_far,0.0054134657
+temp_mean_last_60min,0.005117699
+temp_mean_last_30min,0.0025385192
+month,0.002172459
+temp_at_cutoff,0.0017548357
+temp_mean_9to12pm,0.0012731941
+forecast_gfs_seamless_low,0.0008062627
+temp_mean_morning,0.00067704654
+day_of_year_cos,0.0005513895
+temp_std_last_60min,0.000496595
+temp_coefficient_variation,0.0003945704
+tmax_lag_1d,0.00037612175
+temp_at_9am,0.0003600751
+temp_change_last_60min,0.00034237007

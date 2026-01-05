@@ -379,7 +379,6 @@ Output:
         '--cutoff_hour',
         type=int,
         default=12,
-        choices=[7, 9, 11, 12, 13],
         metavar='HOUR',
         help='Hour of day (7, 9, 11, 12, 13) for cutoff. Must match data collection cutoff. Default: 12'
     )
