@@ -4,3 +4,5 @@ __pycache__/
 .specstory/
 kalshi_weather.egg-info/
 .cursorindexingignore
+
+kden_timeseries_25yr.csv

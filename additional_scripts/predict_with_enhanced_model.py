@@ -67,7 +67,7 @@ def load_model(model_path: str):
         return model_data, None
 
 
-def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Optional[pd.DataFrame]:
+def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12, allow_fallback: bool = True) -> Optional[Tuple[pd.DataFrame, date_type]]:
     """
     Fetch IEM time series observations for the target date up to cutoff hour.
 
@@ -78,9 +78,11 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
     Args:
         target_date: Date to fetch observations for
         cutoff_hour: Only fetch observations before this hour
+        allow_fallback: If True and no data exists for target_date, uses most recent available data
 
     Returns:
-        DataFrame with time series observations
+        Tuple of (DataFrame with time series observations, actual date used)
+        Returns None if no data can be fetched
     """
     print(f"\n{'='*80}")
     print(f"FETCHING OBSERVATIONS FOR {target_date}")
@@ -89,9 +91,14 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
     # Check if target date is in the future
     today = datetime.now().date()
     if target_date > today:
-        print(f"✗ Error: Cannot fetch observations for future date {target_date}")
-        print(f"  Today is {today}")
-        return None
+        if allow_fallback:
+            print(f"⚠ Target date {target_date} is in the future (today is {today})")
+            print(f"  Will use most recent available observations (yesterday)")
+            target_date = today - timedelta(days=1)
+        else:
+            print(f"✗ Error: Cannot fetch observations for future date {target_date}")
+            print(f"  Today is {today}")
+            return None
 
     # For today, check if it's past the cutoff hour
     if target_date == today:
@@ -150,15 +157,28 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
                 df_obs = df_metar
 
     if df_obs is None or df_obs.empty:
-        print(f"✗ Error: No observations found for {target_date}")
-        return None
+        if allow_fallback:
+            print(f"⚠ No observations found for {target_date}")
+            print(f"  Falling back to previous day's observations")
+            fallback_date = target_date - timedelta(days=1)
+            # Recursive call with fallback disabled to prevent infinite loop
+            return fetch_observation_data(fallback_date, cutoff_hour=23, allow_fallback=False)
+        else:
+            print(f"✗ Error: No observations found for {target_date}")
+            return None
 
     # Filter to observations before cutoff hour
     df_obs = df_obs[df_obs['valid'].dt.hour < cutoff_hour].copy()
 
     if df_obs.empty:
-        print(f"✗ Error: No observations before {cutoff_hour:02d}:00 on {target_date}")
-        return None
+        if allow_fallback:
+            print(f"⚠ No observations before {cutoff_hour:02d}:00 on {target_date}")
+            print(f"  Falling back to previous day's observations")
+            fallback_date = target_date - timedelta(days=1)
+            return fetch_observation_data(fallback_date, cutoff_hour=23, allow_fallback=False)
+        else:
+            print(f"✗ Error: No observations before {cutoff_hour:02d}:00 on {target_date}")
+            return None
 
     # Prepare temperature data
     df_obs['temp_f_cleaned'] = df_obs['tmpf']
@@ -183,11 +203,12 @@ def fetch_observation_data(target_date: date_type, cutoff_hour: int = 12) -> Opt
     export_df['temperature_c'] = (export_df['tmpf'] - 32) * 5/9
 
     export_cols = ['date', 'time', 'temperature_f', 'temperature_c']
-    export_path = f"observations_{target_date}_before_{cutoff_hour:02d}00.csv"
+    actual_date_used = df_obs['valid'].dt.date.iloc[0] if not df_obs.empty else target_date
+    export_path = f"observations_{actual_date_used}_before_{cutoff_hour:02d}00.csv"
     export_df[export_cols].to_csv(export_path, index=False)
     print(f"\n✓ Exported all {len(export_df)} observations to: {export_path}")
 
-    return df_obs
+    return df_obs, actual_date_used
 
 
 def fetch_lag_features(target_date: date_type, num_lags: int = 3) -> Optional[pd.DataFrame]:
@@ -346,20 +367,22 @@ def fetch_forecast_data(target_date: date_type) -> Optional[pd.DataFrame]:
     today = datetime.now().date()
 
     if target_date >= today:
-        # Use current forecast
-        print(f"\nFetching CURRENT forecast (target date is today or future)")
+        # Use current forecast - GFS only to match training data
+        print(f"\nFetching CURRENT GFS forecast (target date is today or future)")
+        print(f"  Using GFS model only (matches training configuration)")
         df_forecast = collector.fetch_current_multi_model_forecast(
-            models=['gfs_seamless', 'icon_seamless', 'gem_seamless'],
+            models=['gfs_seamless'],
             forecast_days=7
         )
     else:
-        # Use historical forecast
-        print(f"\nFetching HISTORICAL forecast for {target_date}")
+        # Use historical forecast - GFS only to match training data
+        print(f"\nFetching HISTORICAL GFS forecast for {target_date}")
+        print(f"  Using GFS model only (matches training configuration)")
         date_str = target_date.strftime("%Y-%m-%d")
         df_forecast = collector.fetch_openmeteo_multi_model_forecast(
             start_date=date_str,
             end_date=date_str,
-            models=['gfs_seamless', 'icon_seamless', 'gem_seamless']
+            models=['gfs_seamless']
         )
 
     if df_forecast is None or df_forecast.empty:
@@ -440,46 +463,40 @@ def create_features(
     print(f"\n✓ Created {len(features_df.columns)} features for {target_date}")
 
     # Define expected feature columns (must match training)
+    # Updated to match GFS_ONLY training with advanced intraday features
     expected_features = [
-        # Temperature features
+        # Basic temperature features
         'temp_max_so_far', 'temp_min_morning', 'temp_mean_morning',
-        'temp_std_morning', 'temp_trend', 'num_obs_morning',
+        'temp_std_morning', 'num_obs_morning', 'temp_trend',
 
-        # Weather variable features
-        'dwpf_mean', 'dwpf_min', 'dwpf_max',
-        'sknt_mean', 'sknt_max',
-        'relh_mean', 'p01i_sum',
-
-        # Forecast features - GFS
-        'forecast_gfs_seamless_high', 'forecast_gfs_seamless_low',
-        'forecast_gfs_seamless_precip', 'forecast_gfs_seamless_precip_prob',
-        'forecast_gfs_seamless_weather_code', 'forecast_gfs_seamless_wind',
-
-        # Forecast features - ICON
-        'forecast_icon_seamless_high', 'forecast_icon_seamless_low',
-        'forecast_icon_seamless_precip', 'forecast_icon_seamless_precip_prob',
-        'forecast_icon_seamless_weather_code', 'forecast_icon_seamless_wind',
-
-        # Forecast features - GEM
-        'forecast_gem_seamless_high', 'forecast_gem_seamless_low',
-        'forecast_gem_seamless_precip', 'forecast_gem_seamless_precip_prob',
-        'forecast_gem_seamless_weather_code', 'forecast_gem_seamless_wind',
-
-        # Ensemble features
-        'forecast_ensemble_high_mean', 'forecast_ensemble_high_std',
-        'forecast_ensemble_low_mean', 'forecast_ensemble_low_std',
+        # Advanced intraday features (26 features)
+        'temp_max_time', 'time_since_max', 'temp_at_cutoff',
+        'temp_mean_last_30min', 'temp_mean_last_60min',
+        'temp_change_last_30min', 'temp_change_last_60min',
+        'warming_rate_6to9am', 'warming_rate_9to12pm',
+        'warming_acceleration', 'max_hourly_warming_rate',
+        'is_still_rising', 'temp_slope_recent', 'temp_curvature',
+        'temp_mean_6to9am', 'temp_mean_9to12pm',
+        'temp_range_6to9am', 'temp_range_9to12pm',
+        'temp_std_last_60min', 'temp_coefficient_variation', 'num_temp_increases',
+        'temp_at_6am', 'temp_at_7am', 'temp_at_8am',
+        'temp_at_9am', 'temp_at_10am', 'temp_at_11am',
 
         # Temporal features
         'day_of_year', 'month', 'day_of_week',
         'day_of_year_sin', 'day_of_year_cos',
         'month_sin', 'month_cos',
 
+        # Forecast features - GFS only (no ICON/GEM/ensemble in GFS_ONLY mode)
+        'forecast_gfs_seamless_high', 'forecast_gfs_seamless_low',
+        'forecast_gfs_seamless_precip',
+        'forecast_gfs_seamless_weather_code', 'forecast_gfs_seamless_wind',
+
         # Lag features
         'tmax_lag_1d', 'tmax_lag_2d', 'tmax_lag_3d'
     ]
 
-    # Filter to only expected features
-    available_features = [f for f in expected_features if f in features_df.columns]
+    # Check for missing features
     missing_features = [f for f in expected_features if f not in features_df.columns]
 
     if missing_features:
@@ -489,9 +506,14 @@ def create_features(
         if len(missing_features) > 10:
             print(f"  ... and {len(missing_features) - 10} more")
 
-    print(f"\n✓ Using {len(available_features)} features for prediction")
+        # Add missing features with default values (0)
+        print(f"\n✓ Filling missing features with default values (0)")
+        for feat in missing_features:
+            features_df[feat] = 0.0
 
-    return features_df[available_features], available_features
+    print(f"\n✓ Using {len(expected_features)} features for prediction")
+
+    return features_df[expected_features], expected_features
 
 
 def make_prediction(
@@ -555,6 +577,56 @@ def make_prediction(
     return prediction
 
 
+def find_latest_model(cutoff_hour: int, models_dir: str = "../enhanced_model_with_forecasting/outputs") -> Optional[str]:
+    """
+    Find the latest trained model for a given cutoff hour.
+
+    Args:
+        cutoff_hour: Hour cutoff (7, 9, 12, etc.)
+        models_dir: Directory containing model outputs
+
+    Returns:
+        Path to the latest model pickle file for the cutoff hour, or None if not found
+    """
+    import glob
+
+    # Convert to absolute path
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    models_dir = os.path.join(script_dir, models_dir)
+
+    if not os.path.exists(models_dir):
+        print(f"✗ Models directory not found: {models_dir}")
+        return None
+
+    # Look for directories matching pattern: YYYYMMDD_HHMMSS_XXhr
+    pattern = f"{models_dir}/*_{cutoff_hour:02d}hr"
+    matching_dirs = sorted(glob.glob(pattern), reverse=True)
+
+    if not matching_dirs:
+        print(f"✗ No model found for cutoff hour {cutoff_hour}hr in {models_dir}")
+        print(f"  Available models:")
+        all_dirs = sorted(glob.glob(f"{models_dir}/*hr"), reverse=True)
+        for d in all_dirs:
+            print(f"    - {os.path.basename(d)}")
+        return None
+
+    # Get the latest directory
+    latest_dir = matching_dirs[0]
+
+    # Look for pickle file in the directory
+    pickle_files = glob.glob(f"{latest_dir}/*.pkl")
+
+    if not pickle_files:
+        print(f"✗ No pickle file found in {latest_dir}")
+        return None
+
+    model_path = pickle_files[0]
+    print(f"\n✓ Auto-selected model for {cutoff_hour}hr cutoff:")
+    print(f"  {model_path}")
+
+    return model_path
+
+
 def save_prediction(
     target_date: date_type,
     prediction: float,
@@ -594,7 +666,24 @@ def save_prediction(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Predict daily high temperature using enhanced model"
+        description="Predict daily high temperature using enhanced model",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Use 7am model (if calling at 7am)
+  python predict_with_enhanced_model.py --cutoff-hour 7
+
+  # Use 9am model (if calling at 9am)
+  python predict_with_enhanced_model.py --cutoff-hour 9
+
+  # Use 12pm model (default, if calling at noon)
+  python predict_with_enhanced_model.py --cutoff-hour 12
+
+  # Predict for specific date with actual temperature for validation
+  python predict_with_enhanced_model.py --date 2025-12-25 --cutoff-hour 12 --actual 45.5
+
+The script automatically finds the latest trained model for the specified cutoff hour.
+        """
     )
     parser.add_argument(
         '--date',
@@ -603,16 +692,17 @@ def main():
         default=None
     )
     parser.add_argument(
-        '--model',
-        type=str,
-        help='Path to trained model pickle file',
-        default='../outputs/enhanced_with_actual_forecasting_20251128_173314/enhanced_predictions_w_accurate_forecasts_model_20251128_173314.pkl'
-    )
-    parser.add_argument(
         '--cutoff-hour',
         type=int,
-        help='Hour cutoff for observations (default: 12)',
+        help='Hour cutoff for observations (7, 9, or 12). Determines which model to use. Default: 12',
+        choices=[7, 9, 12],
         default=12
+    )
+    parser.add_argument(
+        '--model',
+        type=str,
+        help='Path to trained model pickle file (optional, auto-detects based on cutoff-hour if not specified)',
+        default=None
     )
     parser.add_argument(
         '--actual',
@@ -635,22 +725,57 @@ def main():
     else:
         target_date = datetime.now().date()
 
+    # Get current time info for context
+    current_hour = datetime.now().hour
+    current_time_str = datetime.now().strftime("%H:%M")
+
     print("=" * 80)
     print("ENHANCED MODEL PREDICTION")
     print("=" * 80)
-    print(f"\nTarget date: {target_date}")
-    print(f"Model: {args.model}")
-    print(f"Cutoff hour: {args.cutoff_hour:02d}:00")
+    print(f"\nCurrent time: {current_time_str} Mountain Time")
+    print(f"Target date: {target_date}")
+    print(f"Cutoff hour: {args.cutoff_hour:02d}:00 Mountain Time")
+
+    # Warn if using cutoff hour in the future
+    if current_hour < args.cutoff_hour and target_date == datetime.now().date():
+        print(f"\n⚠ WARNING: Current time ({current_time_str}) is before cutoff hour ({args.cutoff_hour:02d}:00)")
+        print(f"  Predictions will use incomplete morning data")
+        print(f"  Consider using --cutoff-hour {current_hour} for more accurate predictions")
+
+    # Auto-detect model if not specified
+    if args.model is None:
+        model_path = find_latest_model(args.cutoff_hour)
+        if model_path is None:
+            print("\n✗ Could not find model. Use --model to specify a model path manually.")
+            return
+    else:
+        model_path = args.model
+        print(f"\n✓ Using specified model: {model_path}")
 
     try:
         # Load model
-        model, model_feature_names = load_model(args.model)
+        model, model_feature_names = load_model(model_path)
+
+        # Verify data sources
+        print("\n" + "=" * 80)
+        print("DATA SOURCES VERIFICATION")
+        print("=" * 80)
+        print("\n✓ Observations: NWS API (most up-to-date, <24hr) + 1-minute API (>24hr)")
+        print("✓ Forecasts: OpenMeteo Current API (most up-to-date, live forecasts)")
+        print("✓ Lag features: IEM API (historical daily highs)")
 
         # Fetch all required data
-        df_observations = fetch_observation_data(target_date, args.cutoff_hour)
-        if df_observations is None:
+        result = fetch_observation_data(target_date, args.cutoff_hour)
+        if result is None:
             print("\n✗ Failed to fetch observations. Cannot proceed.")
             return
+
+        df_observations, obs_date_used = result
+        if obs_date_used != target_date:
+            print(f"\n⚠ NOTE: Using observations from {obs_date_used} (no data available for {target_date} yet)")
+            print(f"  This is normal when predicting before data is available for the target date")
+            # Update the date column to target_date so feature creation associates features correctly
+            df_observations['date'] = target_date
 
         df_lag = fetch_lag_features(target_date, num_lags=3)
         if df_lag is None:

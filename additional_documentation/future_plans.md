@@ -1,9 +1,18 @@
-1. Integrate current weather conditions + hourly weather prior to the temperature I'm trying to predict
-2. Use other weather (accuweather, openmeteo, to help predict NSF weather) (trends amongst different weather sources)
+1. Integrate with hourly data and calculate offsets
+2. Use wethr.net data because that shit is exactly what I am using (and provide decimal values as well) - third party api so not that reliable and only gores back 1 year. (02/06/2024)
 
-3. Instead of cutoff at 12pm, we can cut off at 2pm (more data and recent observations, high doesnt reach until later)
-4. We can predict the time of day at which the high hits given that we have NWS observations all the way back with IEM dataset. (use the 1 minute data)
-5. Can collect and train on more than just the last 3 years of data...?
+- can try (because it provides decimal values and is more accurate than IEM kden_timeseries_25yr) - some of the 5 minute observations are very off and see if one year of data is enough
+
+- also can use wethr.net data and see what the chances of it resolving to the lower or higher band if its in the middle (like 64.4 many times, is that 64 or 65 more often, and im sure it dependso nthe number of 64.4 observations) - like today it hit 66.2 like 8 times and it ended up being 67. versus one time it it 61.8 like 2 times and it ended up being 61.
+
+- can also confirm the forecast data taht is in the historical-api for many days in the past - is that the latest forecast or the earliest forecast (because forecasts change and update!)
+
+3. Integrate current weather conditions + hourly weather prior to the temperature I'm trying to predict
+4. Use other weather (accuweather, openmeteo, to help predict NSF weather) (trends amongst different weather sources)
+
+5. Instead of cutoff at 12pm, we can cut off at 2pm (more data and recent observations, high doesnt reach until later)
+6. We can predict the time of day at which the high hits given that we have NWS observations all the way back with IEM dataset. (use the 1 minute data)
+7. Can collect and train on more than just the last 3 years of data...?
 
 5.5 QOL: Check the data fetched from features of predict and make sure they're right.
 

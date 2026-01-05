@@ -15,9 +15,10 @@ import sys
 import os
 from datetime import datetime
 
-# Add parent directory to path for imports
-parent_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, parent_dir)
+# Add project root directory to path for imports
+current_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(current_dir)  # Go up one level from additional_scripts
+sys.path.insert(0, project_root)
 
 from models.shared.iem_api import IEMDataAPI
 

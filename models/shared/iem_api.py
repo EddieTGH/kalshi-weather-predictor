@@ -471,11 +471,9 @@ class IEMDataAPI:
             print(f"\nChunk {chunk_num}: {chunk_start_str} to {chunk_end_str}")
 
             # Fetch chunk
-            df_chunk = self.fetch_observations(
+            df_chunk = self.fetch_oneminute_observations(
                 start_date=chunk_start_str,
-                end_date=chunk_end_str,
-                include_hourly=True,
-                include_5min=True
+                end_date=chunk_end_str
             )
 
             if df_chunk is not None and not df_chunk.empty:
@@ -543,17 +541,28 @@ if __name__ == "__main__":
 
     # Test 1: Fetch last 7 days
     print("\nTest 1: Fetching last 7 days of observations...")
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=7)
+    end_date = datetime.now() - timedelta(days=10)
+    start_date = datetime.now() - timedelta(days=11)
 
-    df_week = iem.fetch_observations(
+    df_week = iem.fetch_oneminute_observations(
         start_date=start_date.strftime("%Y-%m-%d"),
         end_date=end_date.strftime("%Y-%m-%d")
     )
-
+#     df_week = iem.fetch_observations(
+#         start_date=start_date.strftime("%Y-%m-%d"),
+#         end_date=end_date.strftime("%Y-%m-%d")
+# )
+    
+    # df_week = iem.fetch_madis_observations(
+    #     start_date=start_date.strftime("%Y-%m-%d"),
+    #     end_date=end_date.strftime("%Y-%m-%d")
+    # )
     if df_week is not None:
-        print("\nSample observations (first 10):")
-        print(df_week[['valid', 'tmpf', 'dwpf', 'relh', 'sknt']].head(10))
+        print(df_week.head(10))
+    # if df_week is not None:
+    #     print("\nSample observations (first 10):")
+    #     with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+    #         print(df_week.head(300))
 
         # Identify observation types
         df_week = iem.identify_observation_type(df_week)

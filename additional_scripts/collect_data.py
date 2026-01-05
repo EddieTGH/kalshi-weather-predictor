@@ -64,7 +64,7 @@ class DataCollector:
         self,
         years: int = 30,
         end_date: str = None,
-        filename: str = "raw_weather_data.csv"
+        filename: str = "raw_weather_data_new.csv"
     ) -> str:
         """
         Fetch historical data and save to CSV.

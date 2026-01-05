@@ -46,7 +46,7 @@ def main():
     print("STEP 1: Collecting KDEN Time Series Data from IEM")
     print("=" * 80)
 
-    timeseries_file = 'data/kden_timeseries_3yr.csv'
+    timeseries_file = 'data/kden_timeseries_25yr.csv'
 
     # Check if already collected
     if os.path.exists(timeseries_file):
@@ -65,10 +65,10 @@ def main():
                 print("\n✗ Failed to download data")
                 return
     else:
-        print("\nDownloading 3 years of data from IEM...")
+        print("\nDownloading 25 years of data from IEM...")
         print("This may take 2-5 minutes...")
         iem = IEMDataAPI(station_id="KDEN")
-        df_timeseries = iem.fetch_multi_year(years=3, chunk_months=3)
+        df_timeseries = iem.fetch_multi_year(years=25, chunk_months=3)
         if df_timeseries is not None:
             df_timeseries.to_csv(timeseries_file, index=False)
             print(f"\n✓ Saved to: {timeseries_file}")

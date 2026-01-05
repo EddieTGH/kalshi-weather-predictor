@@ -66,7 +66,7 @@ class TimeSeriesFeatureEngineer:
         cutoff_hour: int = 12
     ) -> pd.DataFrame:
         """
-        Calculate statistics from observations earlier in the day.
+        Calculate comprehensive statistics from observations earlier in the day.
 
         For each day, computes stats from observations up to cutoff_hour.
         This simulates making a prediction partway through the day.
@@ -78,13 +78,52 @@ class TimeSeriesFeatureEngineer:
             cutoff_hour: Only use observations before this hour (default: 12 = noon)
 
         Returns:
-            DataFrame with daily stats:
+            DataFrame with daily stats including:
+
+            BASIC STATS:
             - temp_max_so_far: Highest temp observed up to cutoff
             - temp_min_morning: Lowest temp in morning
             - temp_mean_morning: Average temp in morning
             - temp_std_morning: Std dev of morning temps
-            - temp_trend: Temperature change per hour
+            - temp_trend: Temperature change per hour (full morning)
             - num_obs_morning: Number of observations
+
+            TIMING & PEAK ANALYSIS:
+            - temp_max_time: Hour when morning max occurred
+            - time_since_max: Hours between max and cutoff
+            - temp_at_cutoff: Temperature at last observation before cutoff
+
+            RECENT MOMENTUM (last 30/60 min):
+            - temp_mean_last_30min: Avg temp in last 30 min
+            - temp_mean_last_60min: Avg temp in last 60 min
+            - temp_change_last_30min: Temp change in last 30 min
+            - temp_change_last_60min: Temp change in last 60 min
+
+            WARMING RATES & ACCELERATION:
+            - warming_rate_6to9am: °F/hour from 6-9 AM
+            - warming_rate_9to12pm: °F/hour from 9 AM-cutoff
+            - warming_acceleration: Change in warming rate
+            - max_hourly_warming_rate: Fastest 1-hour warming
+
+            TEMPERATURE TRAJECTORY:
+            - is_still_rising: Boolean if temp increasing at cutoff
+            - temp_slope_recent: Trend in last 2 hours
+            - temp_curvature: Second derivative (acceleration)
+
+            MORNING PHASE ANALYSIS:
+            - temp_mean_6to9am: Average 6-9 AM
+            - temp_mean_9to12pm: Average 9 AM-cutoff
+            - temp_range_6to9am: Range 6-9 AM
+            - temp_range_9to12pm: Range 9 AM-cutoff
+
+            VOLATILITY:
+            - temp_std_last_60min: Recent stability
+            - temp_coefficient_variation: Relative variability
+            - num_temp_increases: Count of warming intervals
+
+            HOURLY SNAPSHOTS:
+            - temp_at_6am, temp_at_7am, temp_at_8am, temp_at_9am,
+              temp_at_10am, temp_at_11am
         """
         # Add date if not present
         if date_col not in df.columns and 'valid' in df.columns:
@@ -97,42 +136,190 @@ class TimeSeriesFeatureEngineer:
         # Filter to observations before cutoff
         morning_df = df[df['hour'] < cutoff_hour].copy()
 
-        # Group by date and calculate stats
+        # Calculate fractional hours for precise timing
+        morning_df['fractional_hour'] = morning_df['hour'] + morning_df['minute'] / 60.0
+
+        # ================================================================
+        # BASIC STATS (existing functionality)
+        # ================================================================
         daily_stats = morning_df.groupby(date_col).agg({
             temp_col: ['max', 'min', 'mean', 'std', 'count']
         }).reset_index()
 
-        # Flatten column names
         daily_stats.columns = [
             date_col, 'temp_max_so_far', 'temp_min_morning',
             'temp_mean_morning', 'temp_std_morning', 'num_obs_morning'
         ]
 
-        # Calculate temperature trend (change per hour)
-        trend_data = []
+        # ================================================================
+        # CALCULATE ALL ADVANCED FEATURES PER DAY
+        # ================================================================
+        advanced_features = []
+
         for date, group in morning_df.groupby(date_col):
-            if len(group) >= 2:
-                # Linear regression of temp vs hour
-                hours = group['hour'].values + group['minute'].values / 60
-                temps = group[temp_col].values
+            features = {'date': date}
 
-                # Remove NaN values
-                valid_mask = ~np.isnan(temps)
-                if valid_mask.sum() >= 2:
-                    hours_valid = hours[valid_mask]
-                    temps_valid = temps[valid_mask]
+            # Sort by time
+            group = group.sort_values('fractional_hour')
+            temps = group[temp_col].values
+            hours = group['fractional_hour'].values
+            valid_mask = ~np.isnan(temps)
+            temps_valid = temps[valid_mask]
+            hours_valid = hours[valid_mask]
 
-                    # Calculate slope (temp change per hour)
-                    slope = np.polyfit(hours_valid, temps_valid, 1)[0]
-                else:
-                    slope = 0
+            # Skip if insufficient data
+            if len(temps_valid) < 2:
+                features.update({
+                    'temp_trend': 0, 'temp_max_time': np.nan, 'time_since_max': np.nan,
+                    'temp_at_cutoff': np.nan, 'temp_mean_last_30min': np.nan,
+                    'temp_mean_last_60min': np.nan, 'temp_change_last_30min': np.nan,
+                    'temp_change_last_60min': np.nan, 'warming_rate_6to9am': np.nan,
+                    'warming_rate_9to12pm': np.nan, 'warming_acceleration': np.nan,
+                    'max_hourly_warming_rate': np.nan, 'is_still_rising': 0,
+                    'temp_slope_recent': np.nan, 'temp_curvature': np.nan,
+                    'temp_mean_6to9am': np.nan, 'temp_mean_9to12pm': np.nan,
+                    'temp_range_6to9am': np.nan, 'temp_range_9to12pm': np.nan,
+                    'temp_std_last_60min': np.nan, 'temp_coefficient_variation': np.nan,
+                    'num_temp_increases': 0, 'temp_at_6am': np.nan, 'temp_at_7am': np.nan,
+                    'temp_at_8am': np.nan, 'temp_at_9am': np.nan, 'temp_at_10am': np.nan,
+                    'temp_at_11am': np.nan
+                })
+                advanced_features.append(features)
+                continue
+
+            # ----- BASIC TREND (full morning) -----
+            features['temp_trend'] = np.polyfit(hours_valid, temps_valid, 1)[0]
+
+            # ----- TIMING & PEAK ANALYSIS -----
+            max_idx = np.argmax(temps_valid)
+            features['temp_max_time'] = hours_valid[max_idx]
+            features['time_since_max'] = cutoff_hour - hours_valid[max_idx]
+            features['temp_at_cutoff'] = temps_valid[-1] if len(temps_valid) > 0 else np.nan
+
+            # ----- RECENT MOMENTUM (last 30/60 min) -----
+            last_30_mask = hours_valid >= (cutoff_hour - 0.5)
+            last_60_mask = hours_valid >= (cutoff_hour - 1.0)
+
+            features['temp_mean_last_30min'] = np.mean(temps_valid[last_30_mask]) if last_30_mask.sum() > 0 else np.nan
+            features['temp_mean_last_60min'] = np.mean(temps_valid[last_60_mask]) if last_60_mask.sum() > 0 else np.nan
+
+            if last_30_mask.sum() >= 2:
+                features['temp_change_last_30min'] = temps_valid[last_30_mask][-1] - temps_valid[last_30_mask][0]
             else:
-                slope = 0
+                features['temp_change_last_30min'] = np.nan
 
-            trend_data.append({'date': date, 'temp_trend': slope})
+            if last_60_mask.sum() >= 2:
+                features['temp_change_last_60min'] = temps_valid[last_60_mask][-1] - temps_valid[last_60_mask][0]
+            else:
+                features['temp_change_last_60min'] = np.nan
 
-        trend_df = pd.DataFrame(trend_data)
-        daily_stats = daily_stats.merge(trend_df, on=date_col, how='left')
+            # ----- WARMING RATES & ACCELERATION -----
+            # 6-9 AM period
+            period_6to9 = (hours_valid >= 6) & (hours_valid < 9)
+            if period_6to9.sum() >= 2:
+                slope_6to9 = np.polyfit(hours_valid[period_6to9], temps_valid[period_6to9], 1)[0]
+                features['warming_rate_6to9am'] = slope_6to9
+            else:
+                features['warming_rate_6to9am'] = np.nan
+
+            # 9 AM to cutoff period
+            period_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
+            if period_9to_cutoff.sum() >= 2:
+                slope_9to_cutoff = np.polyfit(hours_valid[period_9to_cutoff], temps_valid[period_9to_cutoff], 1)[0]
+                features['warming_rate_9to12pm'] = slope_9to_cutoff
+            else:
+                features['warming_rate_9to12pm'] = np.nan
+
+            # Warming acceleration (Chinook wind detection!)
+            if not np.isnan(features['warming_rate_6to9am']) and not np.isnan(features['warming_rate_9to12pm']):
+                features['warming_acceleration'] = features['warming_rate_9to12pm'] - features['warming_rate_6to9am']
+            else:
+                features['warming_acceleration'] = np.nan
+
+            # Max hourly warming rate (rolling 1-hour window)
+            max_hourly_rate = 0
+            for i in range(len(hours_valid)):
+                one_hour_mask = (hours_valid >= hours_valid[i]) & (hours_valid <= hours_valid[i] + 1)
+                if one_hour_mask.sum() >= 2:
+                    hourly_change = temps_valid[one_hour_mask][-1] - temps_valid[one_hour_mask][0]
+                    time_diff = hours_valid[one_hour_mask][-1] - hours_valid[one_hour_mask][0]
+                    if time_diff > 0:
+                        rate = hourly_change / time_diff
+                        max_hourly_rate = max(max_hourly_rate, rate)
+            features['max_hourly_warming_rate'] = max_hourly_rate
+
+            # ----- TEMPERATURE TRAJECTORY -----
+            # Is still rising at cutoff?
+            if len(temps_valid) >= 2:
+                features['is_still_rising'] = 1 if temps_valid[-1] > temps_valid[-2] else 0
+            else:
+                features['is_still_rising'] = 0
+
+            # Recent slope (last 2 hours)
+            last_2hrs_mask = hours_valid >= (cutoff_hour - 2.0)
+            if last_2hrs_mask.sum() >= 2:
+                features['temp_slope_recent'] = np.polyfit(hours_valid[last_2hrs_mask], temps_valid[last_2hrs_mask], 1)[0]
+            else:
+                features['temp_slope_recent'] = np.nan
+
+            # Curvature (second derivative)
+            if len(temps_valid) >= 3:
+                # Fit quadratic and extract curvature
+                try:
+                    poly_coeffs = np.polyfit(hours_valid, temps_valid, 2)
+                    features['temp_curvature'] = 2 * poly_coeffs[0]  # Second derivative
+                except:
+                    features['temp_curvature'] = np.nan
+            else:
+                features['temp_curvature'] = np.nan
+
+            # ----- MORNING PHASE ANALYSIS -----
+            phase_6to9 = (hours_valid >= 6) & (hours_valid < 9)
+            phase_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
+
+            features['temp_mean_6to9am'] = np.mean(temps_valid[phase_6to9]) if phase_6to9.sum() > 0 else np.nan
+            features['temp_mean_9to12pm'] = np.mean(temps_valid[phase_9to_cutoff]) if phase_9to_cutoff.sum() > 0 else np.nan
+
+            if phase_6to9.sum() > 0:
+                features['temp_range_6to9am'] = np.max(temps_valid[phase_6to9]) - np.min(temps_valid[phase_6to9])
+            else:
+                features['temp_range_6to9am'] = np.nan
+
+            if phase_9to_cutoff.sum() > 0:
+                features['temp_range_9to12pm'] = np.max(temps_valid[phase_9to_cutoff]) - np.min(temps_valid[phase_9to_cutoff])
+            else:
+                features['temp_range_9to12pm'] = np.nan
+
+            # ----- VOLATILITY -----
+            features['temp_std_last_60min'] = np.std(temps_valid[last_60_mask]) if last_60_mask.sum() > 1 else np.nan
+
+            mean_morning = np.mean(temps_valid)
+            std_morning = np.std(temps_valid)
+            features['temp_coefficient_variation'] = (std_morning / mean_morning) if mean_morning != 0 else np.nan
+
+            # Count temperature increases
+            num_increases = 0
+            for i in range(1, len(temps_valid)):
+                if temps_valid[i] > temps_valid[i-1]:
+                    num_increases += 1
+            features['num_temp_increases'] = num_increases
+
+            # ----- HOURLY SNAPSHOTS -----
+            # Find temp closest to each hour
+            for target_hour in [6, 7, 8, 9, 10, 11]:
+                closest_idx = np.argmin(np.abs(hours_valid - target_hour))
+                if np.abs(hours_valid[closest_idx] - target_hour) <= 0.5:  # Within 30 min
+                    features[f'temp_at_{target_hour}am'] = temps_valid[closest_idx]
+                else:
+                    features[f'temp_at_{target_hour}am'] = np.nan
+
+            advanced_features.append(features)
+
+        # Convert to DataFrame
+        advanced_df = pd.DataFrame(advanced_features)
+
+        # Merge all features
+        daily_stats = daily_stats.merge(advanced_df, on=date_col, how='left')
 
         return daily_stats
 
