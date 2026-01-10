@@ -101,8 +101,8 @@ class TimeSeriesFeatureEngineer:
 
             WARMING RATES & ACCELERATION:
             - warming_rate_6to9am: °F/hour from 6-9 AM
-            - warming_rate_9to12pm: °F/hour from 9 AM-cutoff
-            - warming_acceleration: Change in warming rate
+            - warming_rate_9to12pm: °F/hour from 9 AM-cutoff (NaN if cutoff <= 9)
+            - warming_acceleration: Change in warming rate (NaN if cutoff <= 9)
             - max_hourly_warming_rate: Fastest 1-hour warming
 
             TEMPERATURE TRAJECTORY:
@@ -112,18 +112,19 @@ class TimeSeriesFeatureEngineer:
 
             MORNING PHASE ANALYSIS:
             - temp_mean_6to9am: Average 6-9 AM
-            - temp_mean_9to12pm: Average 9 AM-cutoff
+            - temp_mean_9to12pm: Average 9 AM-cutoff (NaN if cutoff <= 9)
             - temp_range_6to9am: Range 6-9 AM
-            - temp_range_9to12pm: Range 9 AM-cutoff
+            - temp_range_9to12pm: Range 9 AM-cutoff (NaN if cutoff <= 9)
 
             VOLATILITY:
             - temp_std_last_60min: Recent stability
             - temp_coefficient_variation: Relative variability
             - num_temp_increases: Count of warming intervals
 
-            HOURLY SNAPSHOTS:
+            HOURLY SNAPSHOTS (only for hours < cutoff_hour):
             - temp_at_6am, temp_at_7am, temp_at_8am, temp_at_9am,
               temp_at_10am, temp_at_11am
+              (hours at or after cutoff will be NaN)
         """
         # Add date if not present
         if date_col not in df.columns and 'valid' in df.columns:
@@ -222,16 +223,19 @@ class TimeSeriesFeatureEngineer:
             else:
                 features['warming_rate_6to9am'] = np.nan
 
-            # 9 AM to cutoff period
-            period_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
-            if period_9to_cutoff.sum() >= 2:
-                slope_9to_cutoff = np.polyfit(hours_valid[period_9to_cutoff], temps_valid[period_9to_cutoff], 1)[0]
-                features['warming_rate_9to12pm'] = slope_9to_cutoff
+            # 9 AM to cutoff period (only if cutoff > 9)
+            if cutoff_hour > 9:
+                period_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
+                if period_9to_cutoff.sum() >= 2:
+                    slope_9to_cutoff = np.polyfit(hours_valid[period_9to_cutoff], temps_valid[period_9to_cutoff], 1)[0]
+                    features['warming_rate_9to12pm'] = slope_9to_cutoff
+                else:
+                    features['warming_rate_9to12pm'] = np.nan
             else:
                 features['warming_rate_9to12pm'] = np.nan
 
-            # Warming acceleration (Chinook wind detection!)
-            if not np.isnan(features['warming_rate_6to9am']) and not np.isnan(features['warming_rate_9to12pm']):
+            # Warming acceleration (Chinook wind detection!) - only if we have 9-12 rate
+            if cutoff_hour > 9 and not np.isnan(features['warming_rate_6to9am']) and not np.isnan(features['warming_rate_9to12pm']):
                 features['warming_acceleration'] = features['warming_rate_9to12pm'] - features['warming_rate_6to9am']
             else:
                 features['warming_acceleration'] = np.nan
@@ -275,19 +279,25 @@ class TimeSeriesFeatureEngineer:
 
             # ----- MORNING PHASE ANALYSIS -----
             phase_6to9 = (hours_valid >= 6) & (hours_valid < 9)
-            phase_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
 
             features['temp_mean_6to9am'] = np.mean(temps_valid[phase_6to9]) if phase_6to9.sum() > 0 else np.nan
-            features['temp_mean_9to12pm'] = np.mean(temps_valid[phase_9to_cutoff]) if phase_9to_cutoff.sum() > 0 else np.nan
 
             if phase_6to9.sum() > 0:
                 features['temp_range_6to9am'] = np.max(temps_valid[phase_6to9]) - np.min(temps_valid[phase_6to9])
             else:
                 features['temp_range_6to9am'] = np.nan
 
-            if phase_9to_cutoff.sum() > 0:
-                features['temp_range_9to12pm'] = np.max(temps_valid[phase_9to_cutoff]) - np.min(temps_valid[phase_9to_cutoff])
+            # 9 AM to cutoff phase (only if cutoff > 9)
+            if cutoff_hour > 9:
+                phase_9to_cutoff = (hours_valid >= 9) & (hours_valid < cutoff_hour)
+                features['temp_mean_9to12pm'] = np.mean(temps_valid[phase_9to_cutoff]) if phase_9to_cutoff.sum() > 0 else np.nan
+
+                if phase_9to_cutoff.sum() > 0:
+                    features['temp_range_9to12pm'] = np.max(temps_valid[phase_9to_cutoff]) - np.min(temps_valid[phase_9to_cutoff])
+                else:
+                    features['temp_range_9to12pm'] = np.nan
             else:
+                features['temp_mean_9to12pm'] = np.nan
                 features['temp_range_9to12pm'] = np.nan
 
             # ----- VOLATILITY -----
@@ -305,12 +315,16 @@ class TimeSeriesFeatureEngineer:
             features['num_temp_increases'] = num_increases
 
             # ----- HOURLY SNAPSHOTS -----
-            # Find temp closest to each hour
+            # Find temp closest to each hour (only for hours before cutoff)
             for target_hour in [6, 7, 8, 9, 10, 11]:
-                closest_idx = np.argmin(np.abs(hours_valid - target_hour))
-                if np.abs(hours_valid[closest_idx] - target_hour) <= 0.5:  # Within 30 min
-                    features[f'temp_at_{target_hour}am'] = temps_valid[closest_idx]
+                if target_hour < cutoff_hour:
+                    closest_idx = np.argmin(np.abs(hours_valid - target_hour))
+                    if np.abs(hours_valid[closest_idx] - target_hour) <= 0.5:  # Within 30 min
+                        features[f'temp_at_{target_hour}am'] = temps_valid[closest_idx]
+                    else:
+                        features[f'temp_at_{target_hour}am'] = np.nan
                 else:
+                    # Hour is at or after cutoff - no data available
                     features[f'temp_at_{target_hour}am'] = np.nan
 
             advanced_features.append(features)
