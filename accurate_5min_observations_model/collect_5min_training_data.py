@@ -532,21 +532,51 @@ def step5_calculate_features(cutoff_hour):
     intraday_stats = intraday_stats.merge(df_confirmed, on='date', how='left')
 
     # ================================================================
-    # G. Drop rows with missing data + log
+    # G. Handle missing data
     # ================================================================
     print("\n  Checking for missing data...")
 
+    # Show which columns have missing data
+    missing_counts = intraday_stats.isnull().sum()
+    columns_with_missing = missing_counts[missing_counts > 0].sort_values(ascending=False)
+
+    if len(columns_with_missing) > 0:
+        print(f"\n  Columns with missing data (out of {len(intraday_stats)} total rows):")
+        for col, count in columns_with_missing.items():
+            pct = (count / len(intraday_stats)) * 100
+            print(f"    {col:<40} {count:>4} missing ({pct:>5.1f}%)")
+
+    # Drop columns that are missing for most rows (>90%) - these are features unavailable at this cutoff hour
+    threshold = 0.9 * len(intraday_stats)
+    columns_to_drop = [col for col, count in missing_counts.items() if count > threshold]
+
+    if columns_to_drop:
+        print(f"\n  Dropping {len(columns_to_drop)} columns with >90% missing data (unavailable at cutoff_hour={cutoff_hour}):")
+        for col in columns_to_drop:
+            print(f"    - {col}")
+        intraday_stats = intraday_stats.drop(columns=columns_to_drop)
+
+    # Now drop rows with any remaining missing data
     missing_mask = intraday_stats.isnull().any(axis=1)
     dropped_dates = intraday_stats[missing_mask]['date'].tolist()
     intraday_stats = intraday_stats.dropna()
     final_count = len(intraday_stats)
 
-    print(f"  Dropped {len(dropped_dates)} days with missing data")
+    print(f"\n  Dropped {len(dropped_dates)} days with incomplete data")
 
-    # Log dropped dates
+    # Log dropped dates and columns
     log_path = os.path.join(config.OUTPUT_DIR, 'dropped_dates.log')
     with open(log_path, 'w') as f:
-        f.write(f"Dropped {len(dropped_dates)} dates due to missing data:\n\n")
+        f.write(f"Data Filtering Report for cutoff_hour={cutoff_hour}\n")
+        f.write("=" * 80 + "\n\n")
+
+        if columns_to_drop:
+            f.write(f"Dropped {len(columns_to_drop)} columns (>90% missing, unavailable at cutoff hour):\n")
+            for col in sorted(columns_to_drop):
+                f.write(f"  - {col}\n")
+            f.write("\n")
+
+        f.write(f"Dropped {len(dropped_dates)} dates due to incomplete data:\n\n")
         for date in sorted(dropped_dates):
             f.write(f"{date}\n")
 

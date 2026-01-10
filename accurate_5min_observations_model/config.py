@@ -52,7 +52,7 @@ OPENMETEO_MODELS = [
 # ================================================================
 RAW_WEATHER_DATA_PATH = "../data/raw_weather_data.csv"
 OUTPUT_DIR = "data/"
-MODEL_OUTPUT_DIR = "outputs_12hr/"
+MODEL_OUTPUT_DIR = "outputs_9hr/"
 
 # ================================================================
 # XGBOOST HYPERPARAMETERS
